@@ -129,6 +129,17 @@ function buildZalo(proxy) {
   return new Zalo(opts);
 }
 
+// Lay ten + SDT cua chinh tai khoan sau khi login. Loi -> bo qua, giu ten cu (khong chan login).
+async function loadProfile(entry) {
+  try {
+    const p = (await entry.api.fetchAccountInfo())?.profile;
+    if (p) {
+      entry.info.displayName = p.displayName || p.zaloName || entry.info.displayName;
+      entry.info.phone = p.phoneNumber || entry.info.phone;
+    }
+  } catch (e) { log(entry.info.ownId, `Không lấy được thông tin tài khoản: ${e?.message || e}`, 'error'); }
+}
+
 // Login bang cookie (dung khi restore hoac reconnect).
 async function startWithCookie(entry, cred) {
   entry.info.state = 'connecting';
@@ -141,6 +152,7 @@ async function startWithCookie(entry, cred) {
   entry.listenerBound = false;
   bindListener(entry);
   entry.info.state = 'connected';
+  await loadProfile(entry);
   return publicInfo(entry);
 }
 
@@ -213,6 +225,7 @@ export function createZcaAdapter() {
         entry.listenerBound = false;
         bindListener(entry);
         entry.info.state = 'connected';
+        await loadProfile(entry);
         emit(entry, 'connected', { ownId });
         return publicInfo(entry);
       } catch (err) {
