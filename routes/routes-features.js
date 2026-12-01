@@ -68,7 +68,8 @@ async function fillProfiles(ownId, uids, limit) {
 router.get('/accounts/:ownId/threads', requireModule('message'), h(async (req, res) => {
   const ownId = req.params.ownId;
   const threads = await messages.listThreads(ownId);
-  await Promise.all(threads.filter((t) => !t.name || !t.avatar || Date.now() - (t.infoTs || 0) > 86400000).slice(0, 15).map(async (t) => {
+  // Du ten+avatar -> lam moi sau 24h; thieu (vd nguoi khong dat avatar) -> thu lai toi da 10 phut/lan.
+  await Promise.all(threads.filter((t) => Date.now() - (t.infoTs || 0) > (t.name && t.avatar ? 86400000 : 600000)).slice(0, 15).map(async (t) => {
     try {
       if (t.type === 'user') {
         const profiles = await fillProfiles(ownId, [t.threadId], 1);

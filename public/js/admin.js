@@ -285,6 +285,7 @@ let chatEventVersion = 0;
 let chatLoading = false;
 let chatProfiles = {};
 let chatTypingTs = 0;
+let chatInfoTimer = null;
 const chatPending = new Map();
 
 function chatKey(t) { return `${t.type}_${t.threadId}`; }
@@ -441,6 +442,25 @@ function mergeChatMessages(items) {
   }
   chatMessages.sort((a, b) => a.ts - b.ts);
 }
+// Chi cap nhat ten/avatar vao danh sach dang co, giu nguyen unread/tin cuoi phia client.
+async function refreshChatThreadInfo() {
+  const ownId = chatOwnId;
+  const r = await j(`/accounts/${ownId}/threads`).catch(() => null);
+  if (!r?.success || ownId !== chatOwnId) return;
+  for (const t of r.data || []) {
+    const local = chatThreads.find((x) => chatKey(x) === chatKey(t));
+    if (!local) continue;
+    if (t.name) local.name = t.name;
+    if (t.avatar) local.avatar = t.avatar;
+    if (chatCurrent && chatKey(chatCurrent) === chatKey(t) && (t.name !== chatCurrent.name || t.avatar !== chatCurrent.avatar)) {
+      chatCurrent.name = local.name; chatCurrent.avatar = local.avatar;
+      document.getElementById('chatHeader').innerHTML = `${chatAvatar(t.threadId, local.name, local.avatar)}<span>${esc(local.name || t.threadId)}<small>${t.type === 'group' ? 'Nhóm · ' : ''}${esc(t.threadId)}</small></span>`;
+      chatImages(document.getElementById('chatHeader'));
+      document.getElementById('chatText').placeholder = `Nhập tin nhắn tới ${local.name || t.threadId}`;
+    }
+  }
+  renderChatThreads();
+}
 function handleChatMessage(d) {
   if (!document.getElementById('page-chats')?.classList.contains('active') || String(d.ownId) !== chatOwnId) return;
   const { thread, message } = d.payload || {};
@@ -451,6 +471,11 @@ function handleChatMessage(d) {
   const next = { ...thread, avatar: thread.avatar || (index >= 0 ? chatThreads[index].avatar : ''), name: thread.name || (index >= 0 ? chatThreads[index].name : ''), unread: current ? 0 : thread.unread };
   if (index >= 0) chatThreads.splice(index, 1);
   chatThreads.unshift(next);
+  // Hoi thoai moi den qua WS chua co ten/avatar -> nap lai danh sach (server tu bu tu Zalo).
+  if (!next.name || !next.avatar) {
+    clearTimeout(chatInfoTimer);
+    chatInfoTimer = setTimeout(refreshChatThreadInfo, 1500);
+  }
   if (current) {
     chatCurrent = next;
     const near = chatNearBottom();
