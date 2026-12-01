@@ -75,6 +75,21 @@ async function record(ownId, type, threadId, message, name = '', outgoing = fals
   return { thread: summary(t), message: { ...message } };
 }
 
+// Nhan thay cho tin dinh kem khong co tieu de (dung cho preview danh sach).
+const PLACEHOLDER = { 'chat.photo': '[Hình ảnh]', 'chat.video.msg': '[Video]', 'chat.sticker': '[Sticker]', 'share.file': '[Tệp]', 'chat.voice': '[Tin nhắn thoại]', 'chat.gif': '[GIF]' };
+// content.params cua zca-js la chuoi JSON: tep co fileSize/fileExt, video co duration (ms).
+function attachInfo(content) {
+  const str = (v) => typeof v === 'string' ? v : '';
+  let params = {};
+  try { params = typeof content.params === 'string' ? JSON.parse(content.params) : (content.params || {}); } catch { /* params hong -> bo qua */ }
+  const attach = { title: str(content.title), href: str(content.href), thumb: str(content.thumb) };
+  const size = Number(params.fileSize);
+  if (Number.isFinite(size) && size > 0) attach.size = size;
+  if (typeof params.fileExt === 'string' && /^[a-z0-9]{1,10}$/i.test(params.fileExt)) attach.ext = params.fileExt.toLowerCase();
+  const duration = Number(params.duration);
+  if (Number.isFinite(duration) && duration > 0) attach.duration = duration;
+  return attach;
+}
 export async function recordIncoming(ownId, rawMsg, { history = false } = {}) {
   const d = rawMsg?.data;
   if (!d || ![0, 1].includes(rawMsg.type) || !ID_RE.test(String(rawMsg.threadId)) || !d.msgId) return null;
@@ -84,8 +99,8 @@ export async function recordIncoming(ownId, rawMsg, { history = false } = {}) {
   const str = (v) => typeof v === 'string' ? v : '';
   const message = { msgId: String(d.msgId), ts, fromId: String(d.uidFrom || ''), fromName: str(d.dName), isSelf: rawMsg.isSelf === true,
     msgType: str(d.msgType),
-    text: typeof content === 'string' ? content : str(content?.title) || str(content?.description) || '[Đính kèm]' };
-  if (content && typeof content === 'object') message.attach = { title: str(content.title), href: str(content.href), thumb: str(content.thumb) };
+    text: typeof content === 'string' ? content : str(content?.title) || str(content?.description) || PLACEHOLDER[str(d.msgType)] || '[Đính kèm]' };
+  if (content && typeof content === 'object') message.attach = attachInfo(content);
   return record(ownId, rawMsg.type === 1 ? 'group' : 'user', rawMsg.threadId, message,
     rawMsg.type === 0 && !message.isSelf ? message.fromName : '', false, history);
 }

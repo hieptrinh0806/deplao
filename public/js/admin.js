@@ -73,7 +73,8 @@ function selectedAccount(page) {
 // ---------------------------------------------------------------- dieu huong
 const PAGE_LOADERS = {
   accounts: refreshAccounts,
-  integrations: loadIntegrations,
+  api: loadApiPage,
+  webhooks: loadWebhooksPage,
   chats: loadChats,
   users: refreshUsers,
   proxies: refreshProxies,
@@ -82,6 +83,7 @@ const PAGE_LOADERS = {
 };
 
 function showPage(name) {
+  if (name === 'integrations') name = 'api';
   // Trang khong ton tai (bi go vi thieu quyen, hoac hash bia dat) -> ve trang mac dinh.
   if (!document.getElementById(`page-${name}`)) name = 'accounts';
   document.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === `page-${name}`));
@@ -139,7 +141,7 @@ async function init() {
   await refreshAccounts();
 
   // Mo lai trang theo hash (F5 giu nguyen vi tri), mac dinh la Tai khoan Zalo.
-  const wanted = location.hash.replace('#', '');
+  const wanted = location.hash.replace('#', '') === 'integrations' ? 'api' : location.hash.replace('#', '');
   const exists = wanted && document.getElementById(`page-${wanted}`);
   showPage(exists ? wanted : 'accounts');
 
@@ -349,6 +351,104 @@ function chatBottom() {
   const box = document.getElementById('chatScroll'); box.scrollTop = box.scrollHeight;
   document.getElementById('chatNew').hidden = true;
 }
+// Bieu tuong + mau theo duoi tep (giong Zalo: Excel xanh la, Word xanh duong, PDF do...).
+const CHAT_FILE_KINDS = [
+  [/^(xlsx?|csv|ods)$/, 'XLS', '#1d8f4e'], [/^(docx?|odt|rtf)$/, 'DOC', '#2b6fd6'], [/^pdf$/, 'PDF', '#d93b30'],
+  [/^(pptx?|odp|key)$/, 'PPT', '#e0662b'], [/^(zip|rar|7z|tar|gz|bz2)$/, 'ZIP', '#7c4dcc'],
+  [/^(mp3|wav|m4a|aac|ogg|flac)$/, 'AUD', '#c2410c'], [/^(mp4|mov|avi|mkv|webm)$/, 'VID', '#9333ea'],
+  [/^(png|jpe?g|gif|webp|bmp|svg|heic)$/, 'IMG', '#0891b2'], [/^(txt|md|log|json|xml)$/, 'TXT', '#64748b'],
+];
+function chatFileKind(ext) {
+  const hit = CHAT_FILE_KINDS.find(([re]) => re.test(ext));
+  return hit ? { label: hit[1], color: hit[2] } : { label: (ext || 'FILE').slice(0, 4).toUpperCase(), color: '#64748b' };
+}
+function chatSize(bytes) {
+  if (!bytes) return '';
+  const units = ['B', 'KB', 'MB', 'GB']; let n = bytes; let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return `${n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`;
+}
+function chatDuration(ms) {
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+// Tra ve HTML dinh kem + co an dong text (khi text chi lap lai ten tep/nhan [Video]...).
+function chatAttachment(m) {
+  const a = m.attach || {};
+  const href = chatWebUrl(a.href); const thumb = chatWebUrl(a.thumb);
+  const link = (inner, cls, media = '') => `<a class="${cls}" href="${esc(href || thumb)}" target="_blank" rel="noopener noreferrer"${media ? ` data-media="${media}" data-thumb="${esc(thumb)}"` : ''}>${inner}</a>`;
+  const placeholder = /^\[[^\]]+\]$/.test(m.text || '');
+  if (m.msgType === 'share.file' && href) {
+    const ext = a.ext || (a.title.match(/\.([a-z0-9]{1,10})$/i)?.[1] || '').toLowerCase();
+    const kind = chatFileKind(ext);
+    const meta = [chatSize(a.size), ext.toUpperCase()].filter(Boolean).join(' · ');
+    return { hideText: true, html: link(`<span class="chat-file-icon" style="background:${kind.color}">${esc(kind.label)}</span><span class="chat-file-info"><b>${esc(a.title || 'Tệp đính kèm')}</b><small>${esc(meta || 'Tệp')}</small></span><span class="chat-file-dl" aria-label="Tải về">⤓</span>`, 'chat-file') };
+  }
+  if (m.msgType === 'chat.video.msg' && (href || thumb)) {
+    const cover = thumb ? `<img src="${esc(thumb)}" alt="Video" referrerpolicy="no-referrer">` : '';
+    return { hideText: placeholder, html: link(`${cover}<span class="chat-video-play">▶</span>${a.duration ? `<span class="chat-video-time">${esc(chatDuration(a.duration))}</span>` : ''}`, 'chat-video', 'video') };
+  }
+  const image = m.msgType === 'chat.photo' || /\.(png|jpe?g|gif|webp)(?:[?#]|$)/i.test(href);
+  if (image && (href || thumb)) {
+    return { hideText: placeholder, html: link(`<img class="chat-photo" src="${esc(thumb || href)}" alt="Ảnh đính kèm" referrerpolicy="no-referrer">`, 'chat-photo-link', 'image') };
+  }
+  if (m.msgType === 'chat.sticker') {
+    return { hideText: true, html: thumb || href ? `<img class="chat-photo" src="${esc(thumb || href)}" alt="[Sticker]" referrerpolicy="no-referrer">` : '[Sticker]' };
+  }
+  if (href) return { hideText: placeholder, html: link(`↗ ${esc(a.title || 'Mở đính kèm')}`, 'chat-attachment') };
+  return { hideText: false, html: '' };
+}
+// Xem anh/video trong modal thay vi mo tab moi. Tao DOM 1 lan bang JS.
+let chatViewer = null;
+function chatViewerEl() {
+  if (chatViewer) return chatViewer;
+  const el = document.createElement('div');
+  el.className = 'chat-viewer'; el.hidden = true;
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Xem đính kèm');
+  el.innerHTML = `<div class="chat-viewer-bar"><a class="chat-viewer-btn" data-act="download" target="_blank" rel="noopener noreferrer" download>⤓ Tải về</a><a class="chat-viewer-btn" data-act="open" target="_blank" rel="noopener noreferrer">↗ Mở tab mới</a><button type="button" class="chat-viewer-btn" data-act="close" aria-label="Đóng">✕</button></div><div class="chat-viewer-stage"></div>`;
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.classList.contains('chat-viewer-stage') || e.target.closest('[data-act="close"]')) closeChatViewer();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) closeChatViewer(); });
+  document.body.appendChild(el);
+  chatViewer = el;
+  return el;
+}
+function openChatViewer(kind, url, thumb) {
+  const el = chatViewerEl();
+  const stage = el.querySelector('.chat-viewer-stage');
+  stage.replaceChildren();
+  el.querySelector('[data-act="download"]').href = url;
+  el.querySelector('[data-act="open"]').href = url;
+  if (kind === 'video') {
+    const v = document.createElement('video');
+    v.controls = true; v.autoplay = true; v.playsInline = true; v.src = url;
+    if (thumb) v.poster = thumb;
+    // CDN Zalo chan phat truc tiep -> bao loi, van con nut Tai ve / Mo tab moi.
+    v.onerror = () => {
+      const p = document.createElement('p'); p.className = 'chat-viewer-error';
+      p.textContent = 'Không phát được video trong trình duyệt. Hãy dùng "Tải về" hoặc "Mở tab mới".';
+      stage.replaceChildren(p);
+    };
+    stage.appendChild(v);
+  } else {
+    const img = document.createElement('img');
+    img.alt = 'Ảnh đính kèm'; img.referrerPolicy = 'no-referrer'; img.src = url;
+    // Anh goc loi -> lui ve thumbnail.
+    img.onerror = () => { if (thumb && img.src !== thumb) img.src = thumb; };
+    stage.appendChild(img);
+  }
+  el.hidden = false;
+  document.body.classList.add('chat-viewer-open');
+  el.querySelector('[data-act="close"]').focus();
+}
+function closeChatViewer() {
+  if (!chatViewer) return;
+  chatViewer.querySelector('video')?.pause();
+  chatViewer.querySelector('.chat-viewer-stage').replaceChildren();
+  chatViewer.hidden = true;
+  document.body.classList.remove('chat-viewer-open');
+}
 function renderChatMessages() {
   const box = document.getElementById('chatMessages');
   const sameCluster = (a, b) => a && b && a.fromId === b.fromId && a.isSelf === b.isSelf && b.ts - a.ts <= 300000 && new Date(a.ts).toDateString() === new Date(b.ts).toDateString();
@@ -358,16 +458,11 @@ function renderChatMessages() {
     const profile = chatProfiles[m.fromId] || {};
     const name = profile.name || m.fromName || (chatCurrent?.type === 'user' ? chatCurrent.name : '') || m.fromId;
     const stamp = i === 0 || m.ts - chatMessages[i - 1].ts > 900000 || new Date(m.ts).toDateString() !== new Date(chatMessages[i - 1].ts).toDateString();
-    const href = chatWebUrl(m.attach?.href); const thumb = chatWebUrl(m.attach?.thumb);
-    const image = m.msgType === 'chat.photo' || /\.(png|jpe?g|gif|webp)(?:[?#]|$)/i.test(href);
-    let attachment = '';
-    if (image && (href || thumb)) attachment = `<a href="${esc(href || thumb)}" target="_blank" rel="noopener noreferrer"><img class="chat-photo" src="${esc(thumb || href)}" alt="Ảnh đính kèm" referrerpolicy="no-referrer"></a>`;
-    else if (m.msgType === 'chat.sticker') attachment = thumb || href ? `<img class="chat-photo" src="${esc(thumb || href)}" alt="[Sticker]" referrerpolicy="no-referrer">` : '[Sticker]';
-    else if (href) attachment = `<a class="chat-attachment" href="${esc(href)}" target="_blank" rel="noopener noreferrer">↗ ${esc(m.attach.title || 'Mở đính kèm')}</a>`;
+    const { html: attachment, hideText } = chatAttachment(m);
     const status = m.status === 'sending' ? 'Đang gửi…' : m.status === 'error' ? 'Gửi lỗi — ' : 'Đã gửi';
     return `${stamp ? `<div class="chat-stamp"><span>${esc(chatStamp(m.ts))}</span></div>` : ''}<div class="chat-message ${m.isSelf ? 'self' : ''}">
       ${!m.isSelf ? first ? chatAvatar(m.fromId, name, profile.avatar || (chatCurrent?.type === 'user' ? chatCurrent.avatar : '')) : '<span class="chat-avatar-space"></span>' : ''}
-      <div class="chat-message-body"><div class="chat-bubble">${first && chatCurrent?.type === 'group' && !m.isSelf ? `<b class="chat-from">${esc(name)}</b>` : ''}<div class="chat-text">${chatLinkify(m.text)}</div>${attachment}${last ? `<small>${esc(new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }))}</small>` : ''}</div>
+      <div class="chat-message-body"><div class="chat-bubble">${first && chatCurrent?.type === 'group' && !m.isSelf ? `<b class="chat-from">${esc(name)}</b>` : ''}${hideText ? '' : `<div class="chat-text">${chatLinkify(m.text)}</div>`}${attachment}${last ? `<small>${esc(new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }))}</small>` : ''}</div>
       ${m.isSelf && (m === lastSelf || m.status) ? `<div class="chat-status ${m.status === 'error' ? 'error' : ''}">${status}${m.status === 'error' ? `<button type="button" data-retry="${esc(m.msgId)}">Thử lại</button>` : ''}</div>` : ''}</div></div>`;
   }).join('') || '<p class="empty">Chưa có tin nhắn.</p>';
   chatImages(box);
@@ -563,6 +658,12 @@ if (chatReply) {
   };
 }
 document.getElementById('chatNew').onclick = chatBottom;
+document.getElementById('chatMessages').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-media]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return; // Ctrl/Cmd+click van mo tab moi
+  e.preventDefault();
+  openChatViewer(a.dataset.media, a.href, a.dataset.thumb || '');
+});
 document.getElementById('chatScroll').onscroll = () => {
   if (chatNearBottom()) document.getElementById('chatNew').hidden = true;
   if (document.getElementById('chatScroll').scrollTop < 35 && !chatOlder.hidden) chatOlder.click();

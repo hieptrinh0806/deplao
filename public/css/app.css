@@ -238,3 +238,29 @@ body:has(#page-chats.active) { height: 100dvh; overflow: hidden; }
   .chat-back { display: block; align-self: flex-start; margin: 6px 12px 0; padding: 4px 10px; }
   .chat-message-body { max-width: 80%; }
 }
+
+/* Dinh kem: the tep + video kieu Zalo */
+.chat-file { display: flex; align-items: center; gap: 10px; min-width: 240px; max-width: 320px; padding: 10px 12px; margin-top: 2px; background: #fff; border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none; }
+.chat-file:hover { border-color: var(--brand); }
+.chat-file-icon { flex: 0 0 40px; height: 48px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; border-radius: 4px 12px 4px 4px; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .3px; }
+.chat-file-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chat-file-info b { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.chat-file-info small { color: var(--muted); font-size: 12px; }
+.chat-file-dl { flex: 0 0 auto; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg); font-size: 16px; }
+.chat-video { position: relative; display: block; width: 240px; max-width: 100%; aspect-ratio: 16 / 9; margin-top: 2px; background: #111; border-radius: 8px; overflow: hidden; }
+.chat-video img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chat-video-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; padding-left: 4px; border-radius: 50%; background: #0008; color: #fff; font-size: 18px; }
+.chat-video-time { position: absolute; right: 8px; bottom: 6px; padding: 1px 6px; border-radius: 4px; background: #0009; color: #fff; font-size: 11px; }
+.chat-photo-link { display: block; }
+
+/* Modal xem anh/video */
+.chat-viewer { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #000d; }
+.chat-viewer[hidden] { display: none; }
+.chat-viewer-bar { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; }
+.chat-viewer-btn { display: inline-flex; align-items: center; gap: 4px; width: auto; margin: 0; padding: 7px 12px; border: 0; border-radius: 6px; background: #ffffff1f; color: #fff; font-size: 14px; text-decoration: none; cursor: pointer; }
+.chat-viewer-btn:hover { background: #ffffff38; }
+.chat-viewer-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px 16px; }
+.chat-viewer-stage img, .chat-viewer-stage video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; background: #000; }
+.chat-viewer-error { color: #fff; text-align: center; max-width: 420px; }
+body.chat-viewer-open { overflow: hidden; }
+.chat-photo-link, .chat-video { cursor: zoom-in; }

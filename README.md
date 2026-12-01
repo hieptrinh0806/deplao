@@ -114,6 +114,8 @@ Ngoài trang quản trị còn có 2 trang công khai: `login.html` (đăng nh�
 | Vận hành | **Gửi tin nhắn** | module `message` | Gửi text/ảnh theo ID hoặc SĐT, chọn cá nhân/nhóm |
 | Vận hành | **Bạn bè** | module `friends` | Danh bạ có ô lọc, nút **Nhắn tin** điền sẵn ID sang trang gửi tin, gửi lời mời kết bạn |
 | Vận hành | **Nhóm** | module `groups` | Danh sách nhóm, xem/thêm thành viên, tạo nhóm mới |
+| Tích hợp | **API** | mọi user | Key (admin), base URL, ownId và tài liệu REST |
+| Tích hợp | **Webhook** | mọi user | Quản lý URL/secret, gửi thử, tài liệu sự kiện/chữ ký/pull |
 | Quản trị | **Người dùng** | chỉ admin | Tạo user (duyệt sẵn), duyệt/khóa, cấp-thu quyền admin, tích chọn module, sửa email, đặt lại mật khẩu, xóa |
 | Quản trị | **Proxy** | chỉ admin | Thêm/xóa proxy, xem mức sử dụng `used/capacity` và account đang gán |
 | Cá nhân | **Thông tin tài khoản** | mọi user | Hồ sơ (vai trò, module được cấp, phạm vi account), email khôi phục, tự đổi mật khẩu (bắt buộc nhập mật khẩu cũ) |
@@ -186,13 +188,17 @@ RESET_TOKEN_TTL_MIN=30               # hạn dùng của link (phút)
 
 ## REST API (header `X-API-KEY` bắt buộc)
 
+Mở trang [API](/admin.html#api) trong nhóm **Tích hợp** để quản lý key, copy base URL/ownId và đọc tài liệu từng endpoint, curl, n8n, Apps Script, Node.js. Hash cũ `#integrations` tự chuyển sang `#api`.
+
+Key có quyền trên **mọi tài khoản**; không đưa vào frontend/public. Thiếu/sai key: HTTP 401 `BAD_API_KEY`; chưa cấu hình: 503 `NO_API_KEY`. Giới hạn 120 request/60 giây/IP sau xác thực, vượt mức: 429 `RATE_LIMITED`. `/api/health` public, không chịu giới hạn này.
+
 | Method | Path | Body |
 |---|---|---|
 | GET | `/api/health` | *(public, không cần key)* |
 | GET | `/api/accounts` | — |
 | POST | `/api/:ownId/sendMessage` | `{threadId,type,message,quoteMsgId?}` |
 | POST | `/api/:ownId/sendImage` | multipart `file` hoặc `{imageUrl}` + `{threadId,type,caption?}` |
-| POST | `/api/:ownId/sendImages` | multipart `files[]` hoặc `{imageUrls[]}` |
+| POST | `/api/:ownId/sendImages` | multipart lặp field `files` (tối đa 10 file) hoặc JSON `{threadId,type,imageUrls:[] ,caption?}` |
 | POST | `/api/:ownId/sendFile` | multipart `file` hoặc `{fileUrl}` |
 | POST | `/api/:ownId/sendVideo` | `{threadId,type,videoUrl,thumbnailUrl?}` |
 | GET | `/api/:ownId/findUser?phone=` | — |
@@ -202,9 +208,12 @@ RESET_TOKEN_TTL_MIN=30               # hạn dùng của link (phút)
 | GET/POST | `/api/:ownId/group/:groupId[/members]` | `{memberIds[]}` |
 | GET | `/api/:ownId/friends` \| `/groups` | — |
 | POST | `/api/:ownId/usersByPhones` | `{phones[]}` |
-| POST | `/api/updateWebhookByAccount` | `{ownId,url,settings,pullMode}` |
+| POST | `/api/updateWebhookByAccount` | `{ownId,url,settings?,pullMode?}` |
+| GET | `/api/webhooks/:ownId` | Danh sách, secret bị che |
 
-`type ∈ {user, group}`. `:ownId` chỉ chấp nhận chữ số. Mọi lỗi trả `{success:false, error, code}` — không stack trace.
+`type ∈ {user, group}` (mặc định `user`). `ownId`: 1–32 chữ số; threadId/userId/groupId/member: 5–20 chữ số. SĐT bỏ khoảng trắng, dấu `.`, `+`, `-`, đổi đầu `0` thành `84`, rồi kiểm tra 8–15 chữ số. Upload mỗi file tối đa `MAX_UPLOAD_BYTES` (mặc định 25 MiB).
+
+Hàm nghiệp vụ trả `{success:true,data}`; accounts dùng `{success:true,accounts}`, webhook dùng `{success:true,webhooks}`, health dùng `{success:true,status,ts}`. AdapterError trả HTTP 400 `{success:false,error,code}` (kể cả Zalo `RATE_LIMITED`); lỗi khác trong handler trả 500 `INTERNAL`. ownId sai định dạng và lỗi multer qua middleware chung không có `code`. Các dữ liệu người dùng/nhóm từ zca-js không có schema cố định trong repo.
 
 ---
 
@@ -214,7 +223,7 @@ RESET_TOKEN_TTL_MIN=30               # hạn dùng của link (phút)
 - **Bỏ hoàn toàn noVNC/Selenium** (lỗ hổng bị khai thác ở bản cũ) — đăng nhập QR render thẳng ra web qua WebSocket.
 - **Container non-root** (`USER node`), `cap_drop: ALL`, `no-new-privileges`, `mem_limit` + `pids_limit`.
 - Chỉ mount `cookies/` + `zalo_data/`; **không** mount source hay docker socket.
-- **Chống SSRF** (`lib/urlGuard.js`): webhook/proxy/media resolve DNS, chặn IP nội bộ + `169.254.169.254`, không follow redirect.
+- **Chống SSRF** (`lib/urlGuard.js`): webhook/proxy/media resolve DNS, chặn IP nội bộ + `169.254.169.254`; webhook/pull theo tối đa 3 redirect và kiểm tra lại từng bước, media không follow redirect.
 - **taskPuller** chỉ chạy action trong **whitelist**, re-check URL mỗi vòng (chống DNS rebinding), giới hạn kích thước response.
 - **Path traversal**: `ownId` validate `^\d+$`, cred file resolve + kiểm tra không thoát `cookies/`.
 - Cookie Zalo lưu `chmod 600`, atomic write, **không log**, `.gitignore` + `.dockerignore`.
@@ -261,7 +270,7 @@ ZALO_ADAPTER=mock SESSION_SECRET=$(openssl rand -hex 32) API_KEY=test ADMIN_USER
 
 ## Webhook và chữ ký
 
-Vào **API & Webhook** để thêm URL theo tài khoản, gửi thử, xem hoặc đổi secret.
+Vào trang [Webhook](/admin.html#webhooks) trong nhóm **Tích hợp** để thêm URL theo tài khoản, gửi thử (HTTP + ms), xem/copy/đổi secret hoặc xoá. Tài liệu trên trang có mục lục, payload sự kiện và ví dụ xác minh chữ ký Node.js/Express, n8n, PHP, Python.
 Mỗi webhook có secret ngẫu nhiên 32 byte dạng hex. Webhook cũ được tự bổ sung
 secret khi đọc lần đầu. GET chỉ trả `••••` và 4 ký tự cuối; khi tạo mới trả đầy đủ
 một lần. Cập nhật URL đã tồn tại giữ nguyên secret. Đổi secret cần cập nhật bên nhận.
@@ -315,3 +324,12 @@ REST `POST /api/updateWebhookByAccount` giữ nguyên body cũ; secret đầy đ
 trong kết quả khi tạo mới. `GET /api/webhooks/:ownId` trả danh sách đã che secret.
 Các thao tác hiện/đổi secret và gửi thử dùng session, giới hạn chủ tài khoản hoặc
 admin. API key chỉ admin được hiện/copy; người dùng thường liên hệ quản trị viên.
+
+
+### URL và pull task
+
+Webhook và URL ảnh/tệp tải về cần HTTPS public (HTTP chỉ khi `ALLOW_HTTP_WEBHOOK=1`), cổng 80/443, không userinfo; DNS không được trỏ về IP nội bộ/metadata. Webhook/pull theo redirect tối đa 3 lần, mỗi bước kiểm tra lại urlGuard (301/302/303 → GET), nên dùng được Apps Script; URL media tải về thì không follow redirect. Push cần trả 2xx trong 8 giây, không retry; nên lưu hàng đợi rồi xử lý bất đồng bộ. Dedupe bằng `message.msgId` (kèm ownId/threadId cho nhiều tài khoản). Timestamp chữ ký là milliseconds; nên từ chối lệch quá 5 phút. `Content-Type: application/json`.
+
+Pull mode là **tool kéo task từ URL**, không phải khách hàng lấy tin nhắn từ tool. Mặc định mỗi 15 giây (`TASK_PULL_INTERVAL_MS`, tối thiểu 5 giây), jitter 0–499 ms mỗi hook, tool POST `{ownId,event:"pull",ts}` không kèm chữ ký push; timeout 10 giây, theo redirect tối đa 3 lần (Apps Script /exec dùng trực tiếp được). URL trả trực tiếp 2xx với mảng `[{action:"sendMessage",params:{threadId:"12345",type:"user",message:"Xin chào"}}]`. Task chạy tuần tự theo whitelist trong `core/zaloService.js`; kết quả chỉ ghi log, không có ack cho phía hàng đợi. Vòng chưa xong thì vòng sau bỏ qua (không chồng vòng); response được đọc toàn bộ rồi cắt 256 KiB trước parse. `params.ownId` bị bỏ qua — task luôn chạy trên tài khoản của webhook. Apps Script Web App: dùng thẳng URL `/exec` (triển khai quyền "Anyone").
+
+`settings` webhook hiện chỉ lưu, chưa dùng để lọc sự kiện. Tên option/vị trí raw body và quyền crypto của n8n phụ thuộc phiên bản, không có cấu hình n8n trong repo để xác nhận; ví dụ trên trang ghi rõ đầu vào giả định. Không dựng lại raw body từ object JSON khi xác minh chữ ký.

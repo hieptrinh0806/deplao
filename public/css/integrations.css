@@ -1,9 +1,28 @@
-#page-integrations pre { white-space: pre; overflow-x: auto; max-width: 100%; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
-#page-integrations .card { min-width: 0; }
-#page-integrations td { vertical-align: top; overflow-wrap: anywhere; }
-#page-integrations td button { margin: 3px; }
-#page-integrations form { margin: 16px 0; display: grid; gap: 10px; }
-#page-integrations input[type=checkbox] { width: auto; }
+.integration-page .card, .docs-content { min-width: 0; }
+.integration-page td { vertical-align: top; overflow-wrap: anywhere; }
+.integration-page td button, #integrationKey button { margin: 3px; }
+.integration-page form { margin: 16px 0; display: grid; gap: 10px; }
+.integration-page input[type=checkbox] { width: auto; }
 #integrationNewSecret { overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--line); }
-#page-integrations .table-wrap { overflow-x: auto; }
-#page-integrations table { min-width: 640px; }
+.integration-page .table-wrap { overflow-x: auto; }
+.integration-page table { min-width: 550px; }
+.docs-layout { display: grid; gap: 24px; }
+.docs-toc a { display: block; padding: 5px 0; }
+.docs-content section { scroll-margin-top: 24px; margin-bottom: 30px; }
+.docs-content h4 { margin-top: 24px; }
+.docs-content details { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 10px 0; }
+.docs-content summary { cursor: pointer; font-family: monospace; overflow-wrap: anywhere; }
+.doc-code { position: relative; margin: 14px 0; min-width: 0; }
+.doc-code > button { position: absolute; right: 8px; top: 8px; }
+.doc-code pre { white-space: pre; overflow-x: auto; max-width: 100%; padding: 48px 14px 14px; background: #18212e; color: #e4ebf4; border: 1px solid #344154; border-radius: 8px; font: 13px/1.6 ui-monospace, monospace; }
+.hook-ok { color: #15803d; }
+.hook-error { color: #dc2626; }
+#integrationHooks td:last-child { min-width: 155px; }
+#integrationHooks [role=status] { display: block; margin-top: 6px; }
+@media (min-width: 1100px) {
+  .docs-layout { grid-template-columns: minmax(0, 1fr) 230px; align-items: start; }
+  .docs-toc { grid-column: 2; grid-row: 1; position: sticky; top: 20px; }
+  .docs-content { grid-column: 1; grid-row: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .integration-page { scroll-behavior: auto; } }
+.hook-actions { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }

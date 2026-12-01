@@ -28,6 +28,7 @@ app.use(helmet({
     directives: {
       defaultSrc: ["'self'"],
       imgSrc: ["'self'", 'data:', 'https://*.zadn.vn', 'https://*.zdn.vn', 'https://*.zalo.me'],            // QR la data: URL
+      mediaSrc: ["'self'", 'https://*.dlmd.me', 'https://*.zdn.vn', 'https://*.zadn.vn'], // video tin nhan Zalo
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       connectSrc: ["'self'", 'ws:', 'wss:'],  // WebSocket
