@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zalo Tool 360 — Đăng nhập</title>
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body class="auth-page">
+  <main class="auth">
+    <div class="logo">Zalo Tool 360</div>
+    <p class="tagline">Quản lý tài khoản Zalo tập trung</p>
+
+    <form id="loginForm">
+      <div class="field">
+        <label for="loginUser">Tên đăng nhập</label>
+        <input id="loginUser" name="username" autocomplete="username" required />
+      </div>
+      <div class="field">
+        <label for="loginPass">Mật khẩu</label>
+        <input id="loginPass" name="password" type="password" autocomplete="current-password" required />
+      </div>
+      <button type="submit">Đăng nhập</button>
+    </form>
+
+    <p class="hint" style="text-align:center;margin-top:12px" id="forgotWrap" hidden>
+      <a href="#" id="forgotLink">Quên mật khẩu?</a>
+    </p>
+
+    <details id="forgotBox" hidden>
+      <summary>Quên mật khẩu</summary>
+      <form id="forgotForm">
+        <div class="field">
+          <label for="fgEmail">Email đã đăng ký</label>
+          <input id="fgEmail" name="email" type="email" placeholder="ban@example.com" required />
+        </div>
+        <button type="submit" class="secondary">Gửi liên kết đặt lại</button>
+      </form>
+      <p class="hint">Chúng tôi sẽ gửi liên kết đặt lại mật khẩu tới email này. Liên kết chỉ dùng được một lần và sẽ hết hạn sau ít phút.</p>
+    </details>
+
+    <details>
+      <summary>Chưa có tài khoản? Đăng ký</summary>
+      <form id="registerForm">
+        <div class="field">
+          <label for="regUser">Tên đăng nhập</label>
+          <input id="regUser" name="username" placeholder="3-32 ký tự: a-z 0-9 _ . -" required />
+        </div>
+        <div class="field">
+          <label for="regEmail">Email <span id="emailReq" style="font-weight:normal;color:#65676b">(tùy chọn)</span></label>
+          <input id="regEmail" name="email" type="email" placeholder="ban@example.com" />
+        </div>
+        <div class="field">
+          <label for="regPass">Mật khẩu</label>
+          <input id="regPass" name="password" type="password" placeholder="Tối thiểu 6 ký tự" required />
+        </div>
+        <button type="submit" class="secondary">Đăng ký</button>
+      </form>
+      <p class="hint">Tài khoản đăng ký cần được quản trị viên duyệt trước khi đăng nhập được. Email dùng để tự đặt lại mật khẩu khi quên.</p>
+    </details>
+
+    <p id="msg" class="msg"></p>
+  </main>
+  <script src="/js/login.js"></script>
+</body>
+</html>

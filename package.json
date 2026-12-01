@@ -1,0 +1,32 @@
+{
+  "name": "zalo-tool-360",
+  "version": "1.0.0",
+  "description": "Zalo Tool 360 - He thong quan ly nhieu tai khoan Zalo qua web, uu tien bao mat.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "axios": "^1.19.0",
+    "bcryptjs": "^3.0.3",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.6.2",
+    "express-session": "^1.19.0",
+    "helmet": "^8.3.0",
+    "https-proxy-agent": "^7.0.6",
+    "multer": "^2.2.0",
+    "node-fetch": "^3.3.2",
+    "nodemailer": "^9.0.5",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.3",
+    "uuid": "^14.0.1",
+    "ws": "^8.21.3",
+    "zca-js": "^2.1.2"
+  }
+}

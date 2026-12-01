@@ -1,0 +1,34 @@
+# === SECRETS & DU LIEU NHAY CAM - KHONG BAO GIO COMMIT ===
+.env
+.env.*
+!env.example
+
+# Cookie/session Zalo (imei, cookie, userAgent tai khoan that = chia khoa dang nhap)
+cookies/
+!cookies/.gitkeep
+
+# Du lieu runtime: users.json (password hash), webhooks, proxies
+zalo_data/
+!zalo_data/.gitkeep
+
+# File tam khi gui anh/video/file
+tmp/
+uploads/
+
+# === NODE ===
+node_modules/
+npm-debug.log*
+yarn-error.log*
+.npm/
+
+# === HE THONG ===
+.DS_Store
+*.log
+logs/
+*.pid
+*.seed
+
+# === IDE ===
+.vscode/
+.idea/
+*.swp

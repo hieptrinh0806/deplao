@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zalo Tool 360 — Quản trị</title>
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+<div class="app">
+  <!-- ============ Sidebar ============ -->
+  <aside class="sidebar">
+    <div class="brand">Zalo Tool 360</div>
+    <nav id="nav">
+      <div class="nav-group">Vận hành</div>
+      <button type="button" class="nav-item" data-page="accounts">Tài khoản Zalo</button>
+      <button type="button" class="nav-item" data-page="message" data-module="message">Gửi tin nhắn</button>
+      <button type="button" class="nav-item" data-page="friends" data-module="friends">Bạn bè</button>
+      <button type="button" class="nav-item" data-page="groups" data-module="groups">Nhóm</button>
+
+      <div class="nav-group" data-admin>Quản trị</div>
+      <button type="button" class="nav-item" data-page="users" data-admin>Người dùng</button>
+      <button type="button" class="nav-item" data-page="proxies" data-admin>Proxy</button>
+
+      <div class="nav-group">Cá nhân</div>
+      <button type="button" class="nav-item" data-page="profile">Thông tin tài khoản</button>
+      <button type="button" class="nav-item" data-page="logs">Nhật ký</button>
+    </nav>
+    <div class="userbox">
+      <span class="uname" id="meName">—</span>
+      <span class="urole" id="meRole"></span>
+      <button type="button" id="logout" class="secondary">Đăng xuất</button>
+    </div>
+  </aside>
+
+  <!-- ============ Nội dung ============ -->
+  <main class="content">
+
+    <!-- ---------- Tài khoản Zalo ---------- -->
+    <section class="page" id="page-accounts">
+      <div class="page-head">
+        <h1>Tài khoản Zalo</h1>
+        <p>Đăng nhập tài khoản Zalo bằng mã QR và theo dõi trạng thái kết nối.</p>
+      </div>
+
+      <div class="card">
+        <h2>Thêm tài khoản mới</h2>
+        <p class="sub">Bấm nút bên dưới rồi dùng ứng dụng Zalo trên điện thoại quét mã QR hiện ra.</p>
+        <div class="actions">
+          <button type="button" id="addAccount">Tạo mã QR đăng nhập</button>
+          <button type="button" id="cancelQr" class="secondary" hidden>Đóng mã QR</button>
+        </div>
+        <div id="qrBox" class="qr" hidden>
+          <p class="state" id="qrState">Đang tạo mã QR...</p>
+          <img id="qrImg" alt="Mã QR đăng nhập Zalo" hidden />
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Danh sách tài khoản</h2>
+        <p class="sub" id="accountsScope"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Tài khoản</th><th>Trạng thái</th><th>Proxy</th><th>Thao tác</th></tr>
+            </thead>
+            <tbody id="accountsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- Gửi tin nhắn ---------- -->
+    <section class="page" id="page-message">
+      <div class="page-head">
+        <h1>Gửi tin nhắn</h1>
+        <p>Gửi tin nhắn văn bản hoặc ảnh tới người dùng và nhóm Zalo.</p>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <label for="accSelect-message">Gửi bằng tài khoản</label>
+          <select id="accSelect-message" data-acc-select></select>
+        </div>
+        <form id="sendForm">
+          <div class="row">
+            <div class="field">
+              <label for="sendKind">Xác định người nhận bằng</label>
+              <select id="sendKind" name="recipientKind">
+                <option value="id">ID Zalo / ID nhóm</option>
+                <option value="phone">Số điện thoại</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sendType">Loại hội thoại</label>
+              <select id="sendType" name="type">
+                <option value="user">Cá nhân</option>
+                <option value="group">Nhóm</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="sendRecipient">Người nhận</label>
+            <input id="sendRecipient" name="recipient" placeholder="Dán ID Zalo (lấy ở mục Bạn bè / Nhóm)" required />
+            <p class="hint" id="sendRecipientHint">Mẹo: mở mục <b>Bạn bè</b> để lấy ID người nhận. Tìm theo số điện thoại có thể bị Zalo tạm chặn nếu tra cứu nhiều.</p>
+          </div>
+          <div class="field">
+            <label for="sendMessage">Nội dung</label>
+            <textarea id="sendMessage" name="message" rows="4" placeholder="Nhập nội dung tin nhắn..." required></textarea>
+          </div>
+          <div class="field">
+            <label for="sendImageUrl">URL ảnh đính kèm (tùy chọn)</label>
+            <input id="sendImageUrl" name="imageUrl" placeholder="https://..." />
+          </div>
+          <div class="actions"><button type="submit">Gửi tin nhắn</button></div>
+        </form>
+        <p class="hint">Tích hợp từ hệ thống ngoài (Google Sheets, n8n...) dùng REST API <code>POST /api/:ownId/sendMessage</code> kèm header <code>X-API-KEY</code>.</p>
+      </div>
+    </section>
+
+    <!-- ---------- Bạn bè ---------- -->
+    <section class="page" id="page-friends">
+      <div class="page-head">
+        <h1>Bạn bè</h1>
+        <p>Xem danh bạ Zalo, lấy ID người dùng và gửi lời mời kết bạn.</p>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <label for="accSelect-friends">Tài khoản thao tác</label>
+          <select id="accSelect-friends" data-acc-select></select>
+        </div>
+        <div class="actions">
+          <button type="button" id="loadFriends">Tải danh sách bạn bè</button>
+          <input id="friendSearch" placeholder="Lọc theo tên hoặc ID..." style="max-width:260px" />
+        </div>
+        <div class="table-wrap" style="margin-top:14px">
+          <table>
+            <thead><tr><th>Tên hiển thị</th><th>ID Zalo</th><th>Thao tác</th></tr></thead>
+            <tbody id="friendsBody"><tr><td colspan="3" class="empty">Bấm "Tải danh sách bạn bè" để xem danh bạ.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Gửi lời mời kết bạn</h2>
+        <p class="sub">Nhập số điện thoại người muốn kết bạn, kèm lời chào tùy chọn.</p>
+        <form id="frForm">
+          <div class="row">
+            <div class="field">
+              <label for="frPhone">Số điện thoại</label>
+              <input id="frPhone" name="phone" placeholder="0912345678" required />
+            </div>
+            <div class="field">
+              <label for="frMessage">Lời chào</label>
+              <input id="frMessage" name="frMessage" placeholder="Xin chào, mình muốn kết bạn" />
+            </div>
+          </div>
+          <div class="actions"><button type="submit">Gửi lời mời</button></div>
+        </form>
+        <p class="hint" id="frResult"></p>
+      </div>
+    </section>
+
+    <!-- ---------- Nhóm ---------- -->
+    <section class="page" id="page-groups">
+      <div class="page-head">
+        <h1>Nhóm</h1>
+        <p>Xem nhóm đang tham gia, tạo nhóm mới và thêm thành viên.</p>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <label for="accSelect-groups">Tài khoản thao tác</label>
+          <select id="accSelect-groups" data-acc-select></select>
+        </div>
+        <div class="actions"><button type="button" id="loadGroups">Tải danh sách nhóm</button></div>
+        <div class="table-wrap" style="margin-top:14px">
+          <table>
+            <thead><tr><th>Tên nhóm</th><th>ID nhóm</th><th>Thao tác</th></tr></thead>
+            <tbody id="groupsBody"><tr><td colspan="3" class="empty">Bấm "Tải danh sách nhóm" để xem.</td></tr></tbody>
+          </table>
+        </div>
+        <div id="groupMembers"></div>
+      </div>
+
+      <div class="card">
+        <h2>Tạo nhóm mới</h2>
+        <form id="createGroupForm">
+          <div class="row">
+            <div class="field">
+              <label for="cgName">Tên nhóm</label>
+              <input id="cgName" name="name" placeholder="Nhóm chăm sóc khách hàng" required />
+            </div>
+            <div class="field">
+              <label for="cgKind">Thành viên nhập bằng</label>
+              <select id="cgKind" name="memberKind">
+                <option value="id">ID Zalo</option>
+                <option value="phone">Số điện thoại</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="cgMembers">Danh sách thành viên</label>
+            <textarea id="cgMembers" name="members" rows="4" placeholder="Mỗi dòng một ID hoặc số điện thoại (tối đa 50)" required></textarea>
+          </div>
+          <div class="actions"><button type="submit">Tạo nhóm</button></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Thêm thành viên vào nhóm</h2>
+        <form id="addMembersForm">
+          <div class="row">
+            <div class="field">
+              <label for="amGroupId">ID nhóm</label>
+              <input id="amGroupId" name="groupId" placeholder="Dán ID nhóm ở bảng trên" required />
+            </div>
+            <div class="field">
+              <label for="amKind">Thành viên nhập bằng</label>
+              <select id="amKind" name="memberKind">
+                <option value="id">ID Zalo</option>
+                <option value="phone">Số điện thoại</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="amMembers">Danh sách thành viên</label>
+            <textarea id="amMembers" name="members" rows="4" placeholder="Mỗi dòng một ID hoặc số điện thoại (tối đa 50)" required></textarea>
+          </div>
+          <div class="actions"><button type="submit">Thêm thành viên</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ---------- Người dùng (admin) ---------- -->
+    <section class="page" id="page-users" data-admin>
+      <div class="page-head">
+        <h1>Quản lý người dùng</h1>
+        <p>Duyệt tài khoản đăng ký, phân quyền tính năng và đặt lại mật khẩu.</p>
+      </div>
+
+      <div class="card">
+        <h2>Tạo người dùng mới</h2>
+        <p class="sub">Tài khoản tạo ở đây được duyệt sẵn, đăng nhập được ngay.</p>
+        <form id="createUserForm">
+          <div class="row">
+            <div class="field">
+              <label for="cuUsername">Tên đăng nhập</label>
+              <input id="cuUsername" name="username" placeholder="3-32 ký tự: a-z 0-9 _ . -" required />
+            </div>
+            <div class="field">
+              <label for="cuEmail">Email</label>
+              <input id="cuEmail" name="email" type="email" placeholder="nhanvien@example.com" />
+            </div>
+            <div class="field">
+              <label for="cuPassword">Mật khẩu</label>
+              <input id="cuPassword" name="password" type="password" placeholder="Tối thiểu 6 ký tự" required />
+            </div>
+            <div class="field">
+              <label for="cuRole">Vai trò</label>
+              <select id="cuRole" name="role">
+                <option value="user">Người dùng</option>
+                <option value="admin">Quản trị viên</option>
+              </select>
+            </div>
+          </div>
+          <div class="actions"><button type="submit">Tạo tài khoản</button></div>
+        </form>
+        <p class="hint" id="createUserMailHint"></p>
+      </div>
+
+      <div class="card">
+        <h2>Danh sách người dùng</h2>
+        <p class="sub">Bỏ tích một tính năng để thu hồi quyền của người dùng đó ngay lập tức.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Tài khoản</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Tính năng được dùng</th><th>Thao tác</th></tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+        <p class="hint">Người dùng thường chỉ thấy và thao tác trên tài khoản Zalo do chính họ thêm. Quản trị viên thấy tất cả.</p>
+      </div>
+    </section>
+
+    <!-- ---------- Proxy (admin) ---------- -->
+    <section class="page" id="page-proxies" data-admin>
+      <div class="page-head">
+        <h1>Quản lý proxy</h1>
+        <p>Gán proxy riêng cho từng tài khoản Zalo để tránh trùng IP máy chủ.</p>
+      </div>
+
+      <div class="card">
+        <h2>Thêm proxy</h2>
+        <form id="proxyForm">
+          <div class="field">
+            <label for="proxyUrl">Địa chỉ proxy</label>
+            <input id="proxyUrl" name="proxy" placeholder="http://user:pass@host:port" required />
+          </div>
+          <div class="actions"><button type="submit">Thêm proxy</button></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Danh sách proxy</h2>
+        <p class="sub">Mỗi proxy phục vụ tối đa <span id="proxyCap">3</span> tài khoản Zalo.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Proxy</th><th>Mức sử dụng</th><th>Tài khoản đang gán</th><th>Thao tác</th></tr></thead>
+            <tbody id="proxiesBody"></tbody>
+          </table>
+        </div>
+        <p class="hint">Khi thêm tài khoản Zalo mới, hệ thống tự chọn proxy còn trống ít tải nhất và giữ nguyên proxy đó cho tài khoản, kể cả sau khi khởi động lại máy chủ.</p>
+      </div>
+    </section>
+
+    <!-- ---------- Thông tin tài khoản ---------- -->
+    <section class="page" id="page-profile">
+      <div class="page-head">
+        <h1>Thông tin tài khoản</h1>
+        <p>Thông tin đăng nhập và quyền hạn của bạn trên hệ thống.</p>
+      </div>
+
+      <div class="card">
+        <h2>Hồ sơ</h2>
+        <div class="table-wrap">
+          <table>
+            <tbody id="profileBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="emailCard">
+        <h2>Email khôi phục</h2>
+        <p class="sub">Email dùng để nhận liên kết đặt lại mật khẩu khi bạn quên. Cần nhập mật khẩu để xác nhận thay đổi.</p>
+        <form id="emailForm">
+          <div class="field">
+            <label for="profileEmail">Địa chỉ email</label>
+            <input id="profileEmail" name="email" type="email" placeholder="ban@example.com" />
+          </div>
+          <div class="field">
+            <label for="emailPw">Mật khẩu hiện tại</label>
+            <input id="emailPw" name="password" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="actions"><button type="submit">Lưu email</button></div>
+        </form>
+        <p class="hint" id="emailHint"></p>
+      </div>
+
+      <div class="card">
+        <h2>Đổi mật khẩu</h2>
+        <p class="sub">Nhập mật khẩu hiện tại để xác nhận, sau đó đặt mật khẩu mới.</p>
+        <form id="changePwForm">
+          <div class="field">
+            <label for="curPw">Mật khẩu hiện tại</label>
+            <input id="curPw" name="currentPassword" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="field">
+            <label for="newPw">Mật khẩu mới</label>
+            <input id="newPw" name="newPassword" type="password" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự" required />
+          </div>
+          <div class="field">
+            <label for="newPw2">Nhập lại mật khẩu mới</label>
+            <input id="newPw2" name="confirmPassword" type="password" autocomplete="new-password" required />
+          </div>
+          <div class="actions"><button type="submit">Cập nhật mật khẩu</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ---------- Nhật ký ---------- -->
+    <section class="page" id="page-logs">
+      <div class="page-head">
+        <h1>Nhật ký hoạt động</h1>
+        <p>Sự kiện kết nối, gửi tin và lỗi gần đây của hệ thống.</p>
+      </div>
+      <div class="card">
+        <div class="actions" style="margin-bottom:12px">
+          <button type="button" id="refreshLogs" class="secondary small">Làm mới</button>
+          <label style="display:flex;align-items:center;gap:6px;font-weight:normal;margin:0">
+            <input type="checkbox" id="autoLogs" checked style="width:auto" /> Tự động cập nhật
+          </label>
+        </div>
+        <pre id="logs" class="logs"></pre>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div id="toast"></div>
+<script src="/js/admin.js"></script>
+</body>
+</html>

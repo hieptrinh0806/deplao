@@ -1,0 +1,16 @@
+# Khong dua secret/du lieu runtime/node_modules vao image build context.
+.env
+.env.*
+cookies/*
+!cookies/.gitkeep
+zalo_data/*
+!zalo_data/.gitkeep
+node_modules
+npm-debug.log*
+.git
+.gitignore
+tmp/
+uploads/
+*.log
+.vscode
+.idea

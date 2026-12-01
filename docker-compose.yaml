@@ -1,0 +1,61 @@
+# ============================================================
+# Zalo Tool 360 - docker-compose
+# NGUYEN TAC BAO MAT:
+#  - Port CHI bind 127.0.0.1 -> khong mo ra internet. Ra ngoai qua nginx+TLS.
+#  - Container non-root, gioi han RAM + so process (chong OOM day chuyen).
+#  - Chi mount cookies/ + zalo_data/. KHONG mount source code, KHONG docker socket.
+#
+# QUAN TRONG: container chay user 'node' (UID 1000). Thu muc cookies/ va zalo_data/
+# tren host PHAI thuoc UID 1000 de ghi duoc, neu khong se loi EACCES khi luu cred.
+# Chay 1 lan truoc khi 'up':   ./setup.sh   (hoac: sudo chown -R 1000:1000 cookies zalo_data)
+# ============================================================
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zalo-tool-360:latest
+    container_name: zalo-tool-360
+    restart: unless-stopped
+
+    # Doc secret tu .env (khong ghi thang secret vao file nay).
+    env_file:
+      - .env
+
+    # QUAN TRONG: bind 127.0.0.1 - chi truy cap duoc tu chinh host.
+    # Nginx tren host se proxy sang cong nay. Internet KHONG cham toi.
+    ports:
+      - "127.0.0.1:3000:3000"
+
+    # Chi mount 2 thu muc du lieu can ghi. Source code da nam trong image.
+    volumes:
+      - ./cookies:/app/cookies
+      - ./zalo_data:/app/zalo_data
+
+    # --- Gioi han tai nguyen (chong 1 tien trinh la chiem het RAM) ---
+    mem_limit: 768m
+    mem_reservation: 256m
+    pids_limit: 256
+
+    # --- Hardening bo sung ---
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: false          # can ghi cookies/zalo_data qua volume; source read-only sau
+
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# Khong khai bao network mac dinh dac biet: chi container app, khong expose gi them.
