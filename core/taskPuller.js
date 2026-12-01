@@ -1,7 +1,7 @@
 // core/taskPuller.js — Dinh ky POST toi webhook pullMode, keo task & thuc thi.
 // An toan: URL re-check urlGuard moi vong (chong DNS rebinding); action qua whitelist.
 import { loadWebhooks } from './webhooksStore.js';
-import { assertPublicHttpUrl } from '../lib/urlGuard.js';
+import { fetchPublic } from '../lib/urlGuard.js';
 import { ALLOWED_ACTIONS } from './zaloService.js';
 import { config } from '../lib/config.js';
 import { log } from '../lib/logStore.js';
@@ -10,20 +10,16 @@ let timer = null;
 const MAX_RESP_BYTES = 256 * 1024;
 
 async function pullOne(ownId, hook) {
-  let url;
-  try { ({ url } = await assertPublicHttpUrl(hook.url)); } // re-check moi vong
-  catch (err) { log(ownId, `Bỏ qua pull (URL không an toàn): ${err.message}`, 'error'); return; }
-
+  // fetchPublic re-check urlGuard moi vong + moi buoc redirect (chong DNS rebinding/SSRF).
   let res;
   try {
-    res = await fetch(url, {
+    res = await fetchPublic(hook.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ownId, event: 'pull', ts: Date.now() }),
-      redirect: 'error',
       signal: AbortSignal.timeout(10000),
     });
-  } catch (err) { log(ownId, `Lỗi mạng khi pull: ${err.message}`, 'error'); return; }
+  } catch (err) { log(ownId, `Lỗi khi pull: ${err.message}`, 'error'); return; }
 
   if (!res.ok) return;
   const text = (await res.text()).slice(0, MAX_RESP_BYTES);
@@ -36,7 +32,8 @@ async function pullOne(ownId, hook) {
     const fn = Object.prototype.hasOwnProperty.call(ALLOWED_ACTIONS, action) ? ALLOWED_ACTIONS[action] : null;
     if (!fn) { log(ownId, `Pull: hành động không được phép: ${action}`, 'error'); continue; }
     try {
-      await fn({ ownId, ...(task.params || {}) });
+      // ownId dat SAU cung: task khong duoc ghi de tai khoan (chong dung tai khoan nguoi khac).
+      await fn({ ...(task.params || {}), ownId });
       log(ownId, `Pull thực thi ${action} thành công`, 'info');
     } catch (err) {
       log(ownId, `Pull thực thi ${action} lỗi: ${err.message}`, 'error');
@@ -44,7 +41,11 @@ async function pullOne(ownId, hook) {
   }
 }
 
+let running = false;
 async function tick() {
+  // Vong truoc chua xong (URL cham) -> bo qua, tranh keo + chay trung task.
+  if (running) return;
+  running = true;
   try {
     const all = await loadWebhooks();
     for (const [ownId, hooks] of Object.entries(all)) {
@@ -57,6 +58,8 @@ async function tick() {
     }
   } catch (err) {
     log('system', `Lỗi vòng lặp taskPuller: ${err.message}`, 'error');
+  } finally {
+    running = false;
   }
 }
 
