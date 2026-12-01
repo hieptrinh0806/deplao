@@ -32,3 +32,6 @@ logs/
 .vscode/
 .idea/
 *.swp
+
+# === TAI LIEU NOI BO - khong dua len git ===
+*.md
