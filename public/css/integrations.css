@@ -1,0 +1,9 @@
+#page-integrations pre { white-space: pre; overflow-x: auto; max-width: 100%; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+#page-integrations .card { min-width: 0; }
+#page-integrations td { vertical-align: top; overflow-wrap: anywhere; }
+#page-integrations td button { margin: 3px; }
+#page-integrations form { margin: 16px 0; display: grid; gap: 10px; }
+#page-integrations input[type=checkbox] { width: auto; }
+#integrationNewSecret { overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--line); }
+#page-integrations .table-wrap { overflow-x: auto; }
+#page-integrations table { min-width: 640px; }

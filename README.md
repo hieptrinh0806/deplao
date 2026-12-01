@@ -258,3 +258,60 @@ Không phải viết lại routes, auth, webhook, taskPuller hay UI.
 # Smoke test toàn bộ auth/phân quyền/SSRF không cần Zalo thật:
 ZALO_ADAPTER=mock SESSION_SECRET=$(openssl rand -hex 32) API_KEY=test ADMIN_USERNAME=admin ADMIN_PASSWORD=admin123 node server.js
 ```
+
+## Webhook và chữ ký
+
+Vào **API & Webhook** để thêm URL theo tài khoản, gửi thử, xem hoặc đổi secret.
+Mỗi webhook có secret ngẫu nhiên 32 byte dạng hex. Webhook cũ được tự bổ sung
+secret khi đọc lần đầu. GET chỉ trả `••••` và 4 ký tự cuối; khi tạo mới trả đầy đủ
+một lần. Cập nhật URL đã tồn tại giữ nguyên secret. Đổi secret cần cập nhật bên nhận.
+Chế độ pull (Apps Script) không nhận push tự động; nút **Gửi thử** vẫn hoạt động.
+
+Sự kiện: `message.received`, `zalo.connected`, `zalo.disconnected`, `webhook.test`.
+Tin nhắn chỉ gửi sau khi lưu thành công và không trùng; có gửi tin của chính tài
+khoản (`message.isSelf: true`) để bên nhận tự lọc. Tin được đánh dấu lịch sử không
+được push. Các URL nhận song song, lỗi chỉ ghi log, không có cơ chế retry.
+
+```json
+{
+  "event": "message.received",
+  "ownId": "123",
+  "data": {
+    "thread": {"threadId":"456","type":"user","name":"An","lastTs":1730000000000,"lastText":"Xin chào","unread":1},
+    "message": {"msgId":"789","ts":1730000000000,"fromId":"456","fromName":"An","isSelf":false,"text":"Xin chào"},
+    "raw": {"msgId":"789","uidFrom":"456","content":"Xin chào","ts":1730000000000}
+  },
+  "ts": 1730000000000
+}
+```
+
+`raw` chỉ giữ các trường tin nhắn cần thiết; nội dung đính kèm chỉ gồm
+`title`, `description`, `href`, `thumb`. Các event kết nối có `data.ownId`
+(và `data.reason` khi ngắt); `webhook.test` có
+`data: {"message":"Tin thử từ Zalo Tool 360"}`.
+
+Header gửi kèm:
+
+- `X-Zalo360-Event`: tên event.
+- `X-Zalo360-Timestamp`: thời gian gửi, milliseconds.
+- `X-Zalo360-Signature`: `sha256=<HMAC-SHA256(secret, timestamp + "." + body)>`.
+
+Dùng secret như chuỗi hex (không decode thành Buffer). Verify trên **body gốc**,
+trước khi parse JSON; nên giới hạn độ lệch thời gian để giảm nguy cơ phát lại:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+const ts = req.headers['x-zalo360-timestamp'];
+const signature = req.headers['x-zalo360-signature'] || '';
+const expected = 'sha256=' + createHmac('sha256', secret)
+  .update(ts + '.').update(rawBody).digest('hex'); // rawBody: Buffer
+const a = Buffer.from(signature), b = Buffer.from(expected);
+const valid = /^\d+$/.test(ts || '') && Math.abs(Date.now() - Number(ts)) < 300000
+  && a.length === b.length && timingSafeEqual(a, b);
+if (!valid) throw new Error('Invalid webhook signature');
+```
+
+REST `POST /api/updateWebhookByAccount` giữ nguyên body cũ; secret đầy đủ chỉ có
+trong kết quả khi tạo mới. `GET /api/webhooks/:ownId` trả danh sách đã che secret.
+Các thao tác hiện/đổi secret và gửi thử dùng session, giới hạn chủ tài khoản hoặc
+admin. API key chỉ admin được hiện/copy; người dùng thường liên hệ quản trị viên.

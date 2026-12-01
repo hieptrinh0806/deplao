@@ -2,15 +2,20 @@
 import express from 'express';
 import { requireAuth, requireAdmin, requireModule, canAccessAccount } from './middleware-auth.js';
 import { getAdapter, AdapterError } from '../api/zalo/adapter.js';
-import { recordIncoming, deleteAccount } from '../core/messageStore.js';
+import { deleteAccount } from '../core/messageStore.js';
 import { issueTicket, sendToUser } from '../ws/wsHub.js';
 import { addProxy, removeProxy, proxyUsage, reserveProxy, releaseAssignment } from '../lib/proxyService.js';
-import { getWebhooks, setWebhook, deleteWebhook, dispatchEvent } from '../core/webhooksStore.js';
+import { getWebhooks, setWebhook, deleteWebhook, publicWebhooks, maskSecret, rotateWebhook } from '../core/webhooksStore.js';
 import { getRecent, log } from '../lib/logStore.js';
 import { sendMessage, findUser } from '../core/zaloService.js';
 
+import { handleAdapterEvent } from '../core/eventRouter.js';
+import { postWebhook } from '../lib/helpers.js';
+import { config } from '../lib/config.js';
+
 const router = express.Router();
 router.use(requireAuth);
+router.use('/webhooks', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 function h(fn) {
   return async (req, res) => {
@@ -32,7 +37,7 @@ router.get('/accounts', (req, res) => {
   res.json({ success: true, accounts: visible });
 });
 
-// Bat dau QR login. onEvent -> day realtime toi dung owner qua WS + dispatch webhook connect/disconnect.
+// Bat dau QR login. Dung chung router su kien voi luong khoi phuc phien.
 // Chong trung IP: tu dong giu cho tren proxy it tai nhat (toi da N account/proxy).
 // Admin duoc chi dinh proxy cu the trong pool; user thuong luon auto-gan.
 router.post('/accounts/login', h(async (req, res) => {
@@ -45,17 +50,7 @@ router.post('/accounts/login', h(async (req, res) => {
   }
   if (!reservation) log('system', 'Chưa khai báo proxy nào — tài khoản mới sẽ đăng nhập KHÔNG qua proxy', 'error');
 
-  const onEvent = (ev) => {
-    if (ev.type === 'message_received') {
-      recordIncoming(ev.ownId, ev.payload?.raw).then((payload) => {
-        if (payload && user.id) sendToUser(user.id, 'zalo_event', { type: ev.type, ownId: ev.ownId, payload });
-      }).catch((err) => log(ev.ownId, `Lỗi lưu tin nhắn: ${err.message}`, 'error'));
-      return;
-    }
-    sendToUser(user.id, 'zalo_event', { type: ev.type, ownId: ev.ownId, payload: ev.payload });
-    if (ev.type === 'connected') dispatchEvent(ev.ownId, 'zalo.connected', ev.payload).catch(() => {});
-    if (ev.type === 'disconnected') dispatchEvent(ev.ownId, 'zalo.disconnected', ev.payload).catch(() => {});
-  };
+  const onEvent = (ev) => { void handleAdapterEvent(user.id, ev); };
   // Chay nen; QR se day qua WS. Tra ngay de UI mo cho.
   getAdapter().loginZaloAccount({ proxy: reservation?.url || null, credentials: null, onEvent, ownerUserId: user.id })
     .then((info) => reservation?.commit(info.ownId))
@@ -127,7 +122,7 @@ router.delete('/accounts/:ownId', h(async (req, res) => {
 router.get('/webhooks/:ownId', h(async (req, res) => {
   const acc = getAdapter().getAccount(req.params.ownId);
   if (!acc || !canAccessAccount(req.session.user, acc)) return res.status(404).json({ success: false, error: 'Không tìm thấy tài khoản' });
-  res.json({ success: true, webhooks: await getWebhooks(req.params.ownId) });
+  res.json({ success: true, webhooks: publicWebhooks(await getWebhooks(req.params.ownId)) });
 }));
 
 router.post('/webhooks/:ownId', h(async (req, res) => {
@@ -142,6 +137,30 @@ router.delete('/webhooks/:ownId', h(async (req, res) => {
   await deleteWebhook(req.params.ownId, req.body?.url);
   res.json({ success: true });
 }));
+
+// Secret va gui thu chi danh cho chu tai khoan hoac admin.
+for (const action of ['test', 'reveal', 'rotate']) router.post(`/webhooks/:ownId/${action}`, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const ownId = req.params.ownId;
+  const acc = getAdapter().getAccount(ownId);
+  if (!acc || !canAccessAccount(req.session.user, acc)) return res.status(404).json({ success: false, error: 'Không tìm thấy tài khoản' });
+  const hook = (await getWebhooks(ownId)).find((w) => w.url === req.body?.url);
+  if (!hook) return res.status(404).json({ success: false, error: 'URL chưa được lưu cho tài khoản này' });
+  if (action === 'test') {
+    try {
+      return res.json(await postWebhook(hook.url, { event: 'webhook.test', ownId, data: { message: 'Tin thử từ Zalo Tool 360' }, ts: Date.now() }, { secret: hook.secret, throwOnError: true }));
+    } catch (err) { return res.status(502).json({ success: false, error: `Gửi thử thất bại: ${err.message}` }); }
+  }
+  res.json({ success: true, secret: action === 'rotate' ? await rotateWebhook(ownId, hook.url) : hook.secret });
+}));
+router.get('/admin/api-info', requireAdmin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ configured: !!config.apiKey, masked: maskSecret(config.apiKey), baseUrl: config.appUrl || `${req.protocol}://${req.get('host')}` });
+});
+router.post('/admin/api-key/reveal', requireAdmin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, key: config.apiKey });
+});
 
 // Proxy — chi admin. Tra kem tinh trang su dung (accounts da gan, used/capacity).
 router.get('/proxies', requireAdmin, h(async (req, res) => res.json({ success: true, proxies: await proxyUsage() })));
