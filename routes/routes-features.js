@@ -4,7 +4,8 @@
 // Module: 'message' (tin nhan) | 'friends' (ban be) | 'groups' (nhom).
 import express from 'express';
 import { requireAuth, requireModule, canAccessAccount } from './middleware-auth.js';
-import { getAdapter, AdapterError } from '../api/zalo/adapter.js';
+import { getAdapter, AdapterError, withTimeout } from '../api/zalo/adapter.js';
+import * as messages from '../core/messageStore.js';
 import * as svc from '../core/zaloService.js';
 
 const router = express.Router();
@@ -48,6 +49,41 @@ async function resolveMembers(ownId, rawMembers, kind) {
 }
 
 // ---------- Tin nhan ----------
+// Lich su chi doc trong cac tai khoan da qua kiem tra so huu.
+router.get('/accounts/:ownId/threads', requireModule('message'), h(async (req, res) => {
+  const ownId = req.params.ownId;
+  const threads = await messages.listThreads(ownId);
+  await Promise.all(threads.filter((t) => t.type === 'group' && !t.name).slice(0, 10).map(async (t) => {
+    try {
+      const info = await withTimeout(getAdapter().getGroupInfo(ownId, t.threadId), 5000, 'getGroupInfo');
+      const group = info?.gridInfoMap?.[t.threadId] || info;
+      const name = group?.name || group?.groupName;
+      if (name) await messages.setThreadName(ownId, t.type, t.threadId, name);
+    } catch { /* Ten nhom co the bo sung o lan sau. */ }
+  }));
+  res.json({ success: true, data: await messages.listThreads(ownId) });
+}));
+
+function validThread(req, res, next) {
+  const { type, threadId } = req.params;
+  const { before, limit } = req.query;
+  if (!['user', 'group'].includes(type) || !/^\d{1,32}$/.test(threadId) ||
+      (before !== undefined && (!/^\d+$/.test(before) || !Number.isSafeInteger(Number(before)))) ||
+      (limit !== undefined && (!/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 100))) {
+    return res.status(400).json({ success: false, error: 'Tham số hội thoại không hợp lệ' });
+  }
+  next();
+}
+router.get('/accounts/:ownId/threads/:type/:threadId/messages', requireModule('message'), validThread, h(async (req, res) => {
+  const { ownId, type, threadId } = req.params;
+  res.json({ success: true, data: await messages.getMessages(ownId, type, threadId, req.query) });
+}));
+router.post('/accounts/:ownId/threads/:type/:threadId/read', requireModule('message'), validThread, h(async (req, res) => {
+  const { ownId, type, threadId } = req.params;
+  await messages.markRead(ownId, type, threadId);
+  res.json({ success: true });
+}));
+
 // Gui anh theo URL (khong upload de tranh mo rong be mat tan cong; can upload -> dung REST /api).
 router.post('/accounts/:ownId/sendImageUrl', requireModule('message'), h(async (req, res) => {
   const { threadId, type, imageUrl, caption } = req.body || {};

@@ -2,6 +2,7 @@
 import express from 'express';
 import { requireAuth, requireAdmin, requireModule, canAccessAccount } from './middleware-auth.js';
 import { getAdapter, AdapterError } from '../api/zalo/adapter.js';
+import { recordIncoming, deleteAccount } from '../core/messageStore.js';
 import { issueTicket, sendToUser } from '../ws/wsHub.js';
 import { addProxy, removeProxy, proxyUsage, reserveProxy, releaseAssignment } from '../lib/proxyService.js';
 import { getWebhooks, setWebhook, deleteWebhook, dispatchEvent } from '../core/webhooksStore.js';
@@ -45,6 +46,12 @@ router.post('/accounts/login', h(async (req, res) => {
   if (!reservation) log('system', 'Chưa khai báo proxy nào — tài khoản mới sẽ đăng nhập KHÔNG qua proxy', 'error');
 
   const onEvent = (ev) => {
+    if (ev.type === 'message_received') {
+      recordIncoming(ev.ownId, ev.payload?.raw).then((payload) => {
+        if (payload && user.id) sendToUser(user.id, 'zalo_event', { type: ev.type, ownId: ev.ownId, payload });
+      }).catch((err) => log(ev.ownId, `Lỗi lưu tin nhắn: ${err.message}`, 'error'));
+      return;
+    }
     sendToUser(user.id, 'zalo_event', { type: ev.type, ownId: ev.ownId, payload: ev.payload });
     if (ev.type === 'connected') dispatchEvent(ev.ownId, 'zalo.connected', ev.payload).catch(() => {});
     if (ev.type === 'disconnected') dispatchEvent(ev.ownId, 'zalo.disconnected', ev.payload).catch(() => {});
@@ -110,6 +117,7 @@ router.delete('/accounts/:ownId', h(async (req, res) => {
   if (!acc || !canAccessAccount(req.session.user, acc)) return res.status(404).json({ success: false, error: 'Không tìm thấy tài khoản' });
   await getAdapter().logoutZaloAccount(req.params.ownId);
   await getAdapter().deleteCredentials(req.params.ownId);
+  await deleteAccount(req.params.ownId);
   await releaseAssignment(req.params.ownId); // tra slot proxy cho account khac
   log(req.params.ownId, `${req.session.user.username} XÓA tài khoản Zalo (đã xóa cookie, cần quét QR lại)`, 'error');
   res.json({ success: true });

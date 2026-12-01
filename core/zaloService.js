@@ -2,6 +2,7 @@
 // Moi ham: validate input -> goi adapter (co timeout) -> chuan hoa ket qua.
 import { getAdapter, withTimeout, AdapterError } from '../api/zalo/adapter.js';
 import { downloadToTemp, normalizeImage, cleanupTemp } from '../lib/helpers.js';
+import { recordOutgoing } from './messageStore.js';
 
 const ID_RE = /^\d{5,20}$/;
 const PHONE_RE = /^\d{8,15}$/;
@@ -25,6 +26,8 @@ function ok(data) { return { success: true, data }; }
 export async function sendMessage({ ownId, threadId, type, message, quoteMsgId }) {
   if (!message || !String(message).trim()) throw new AdapterError('UNKNOWN', 'Nội dung tin nhắn trống');
   const r = await withTimeout(getAdapter().sendText(ownId, thread(threadId, type), { text: String(message), quoteMsgId }), 30000, 'sendText');
+  try { await recordOutgoing(ownId, { threadId, type, text: String(message), msgId: r?.msgId }); }
+  catch (err) { console.error('[messages]', err.message); }
   return ok(r);
 }
 

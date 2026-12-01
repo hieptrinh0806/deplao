@@ -14,6 +14,7 @@
     <nav id="nav">
       <div class="nav-group">Vận hành</div>
       <button type="button" class="nav-item" data-page="accounts">Tài khoản Zalo</button>
+      <button type="button" class="nav-item" data-page="chats" data-module="message">Hội thoại</button>
       <button type="button" class="nav-item" data-page="message" data-module="message">Gửi tin nhắn</button>
       <button type="button" class="nav-item" data-page="friends" data-module="friends">Bạn bè</button>
       <button type="button" class="nav-item" data-page="groups" data-module="groups">Nhóm</button>
@@ -66,6 +67,30 @@
             </thead>
             <tbody id="accountsBody"></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- Hoi thoai ---------- -->
+    <section class="page" id="page-chats">
+      <div class="page-head"><h1>Hội thoại</h1><p>Lịch sử tin nhắn của các tài khoản Zalo. Chỉ lưu tin nhắn kể từ khi tính năng được bật.</p></div>
+      <div class="card chats-layout" id="chatsLayout">
+        <div class="chats-sidebar">
+          <div class="field"><label for="accSelect-chats">Tài khoản Zalo</label><select id="accSelect-chats" data-acc-select></select></div>
+          <input id="chatSearch" placeholder="Tìm tên hoặc ID hội thoại" aria-label="Tìm hội thoại" />
+          <div id="chatThreads" class="chat-threads"></div>
+        </div>
+        <div class="chat-detail">
+          <button type="button" class="secondary chat-back" id="chatBack">← Quay lại</button>
+          <div id="chatHeader" class="chat-header">Chọn một hội thoại để xem tin nhắn.</div>
+          <div id="chatScroll" class="chat-scroll">
+            <button type="button" class="secondary small" id="chatOlder" hidden>Tải tin cũ hơn</button>
+            <div id="chatMessages"></div>
+          </div>
+          <form id="chatReply" class="chat-reply" hidden>
+            <textarea id="chatText" rows="2" aria-label="Nội dung trả lời" placeholder="Nhập tin nhắn…" required></textarea>
+            <button type="submit">Gửi</button>
+          </form>
         </div>
       </div>
     </section>

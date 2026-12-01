@@ -10,6 +10,7 @@ import { createMockAdapter } from './api/zalo/mock-adapter.js';
 import { createZcaAdapter, restoreSessions } from './api/zalo/zca-adapter.js';
 import { attach as attachWs, sendToUser } from './ws/wsHub.js';
 import { dispatchEvent } from './core/webhooksStore.js';
+import { recordIncoming } from './core/messageStore.js';
 import { startTaskPuller } from './core/taskPuller.js';
 import authRoutes from './routes/routes-auth.js';
 import usersRoutes from './routes/routes-users.js';
@@ -86,6 +87,12 @@ if (process.env.ZALO_ADAPTER === 'mock') {
 // onEvent factory: noi su kien adapter -> WS (dung owner) + webhook connect/disconnect.
 function onEventFactory(ownerUserId) {
   return (ev) => {
+    if (ev.type === 'message_received') {
+      recordIncoming(ev.ownId, ev.payload?.raw).then((payload) => {
+        if (payload && ownerUserId) sendToUser(ownerUserId, 'zalo_event', { type: ev.type, ownId: ev.ownId, payload });
+      }).catch((err) => log(ev.ownId, `Lỗi lưu tin nhắn: ${err.message}`, 'error'));
+      return;
+    }
     if (ownerUserId) sendToUser(ownerUserId, 'zalo_event', { type: ev.type, ownId: ev.ownId, payload: ev.payload });
     if (ev.type === 'connected') dispatchEvent(ev.ownId, 'zalo.connected', ev.payload).catch(() => {});
     if (ev.type === 'disconnected') dispatchEvent(ev.ownId, 'zalo.disconnected', ev.payload).catch(() => {});

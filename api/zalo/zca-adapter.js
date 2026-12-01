@@ -124,7 +124,7 @@ function retireEntry(ownId) {
 }
 
 function buildZalo(proxy) {
-  const opts = {};
+  const opts = { selfListen: true };
   if (proxy) opts.agent = new HttpsProxyAgent(proxy);
   return new Zalo(opts);
 }
