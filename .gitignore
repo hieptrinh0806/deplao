@@ -35,3 +35,4 @@ logs/
 
 # === TAI LIEU NOI BO - khong dua len git ===
 *.md
+!README.md
