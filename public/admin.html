@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Zalo Tool 360 — Quản trị</title>
   <link rel="stylesheet" href="/css/app.css" />
+  <link rel="stylesheet" href="/css/integrations.css" />
 </head>
 <body>
 <div class="app">
@@ -18,6 +19,8 @@
       <button type="button" class="nav-item" data-page="message" data-module="message">Gửi tin nhắn</button>
       <button type="button" class="nav-item" data-page="friends" data-module="friends">Bạn bè</button>
       <button type="button" class="nav-item" data-page="groups" data-module="groups">Nhóm</button>
+
+      <button type="button" class="nav-item" data-page="integrations">API &amp; Webhook</button>
 
       <div class="nav-group" data-admin>Quản trị</div>
       <button type="button" class="nav-item" data-page="users" data-admin>Người dùng</button>
@@ -68,6 +71,23 @@
             <tbody id="accountsBody"></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-integrations">
+      <div class="page-head"><h1>API &amp; Webhook</h1><p>Tích hợp gửi tin qua REST API và nhận sự kiện qua webhook.</p></div>
+      <div class="card"><h2>Webhook</h2>
+        <label for="accSelect-integrations">Tài khoản Zalo</label><select id="accSelect-integrations" data-acc-select></select>
+        <div class="table-wrap"><table><thead><tr><th>URL</th><th>Chế độ</th><th>Secret</th><th>Thao tác</th></tr></thead><tbody id="integrationHooks"></tbody></table></div>
+        <form id="integrationForm"><label for="integrationUrl">URL webhook</label><input id="integrationUrl" type="url" placeholder="https://example.com/webhook" required />
+          <label><input id="integrationPull" type="checkbox" /> Chế độ pull (Apps Script)</label><button type="submit">Lưu</button></form>
+        <div id="integrationNewSecret" role="status" hidden></div>
+        <h3>Sự kiện</h3><p>Gửi cả tin của chính tài khoản (message.isSelf = true). Không gửi lại tin trùng hoặc tin lịch sử. Chế độ pull không nhận push; vẫn có thể gửi thử.</p><div id="integrationEvents"></div>
+        <h3>Kiểm tra chữ ký (Node.js)</h3><p>Dùng nguyên body nhận được trước khi parse JSON. Secret là chuỗi hex được cung cấp.</p><div id="integrationVerify"></div>
+      </div>
+      <div class="card"><h2>REST API</h2><p>Base URL: <code id="integrationBase"></code></p><div id="integrationKey"></div>
+        <p>Gửi header X-API-KEY. type: user hoặc group; ownId là ID tài khoản Zalo. API key có quyền trên toàn bộ tài khoản.</p>
+        <div class="table-wrap"><table><thead><tr><th>Method</th><th>Path</th><th>Mô tả</th><th>Body / query</th></tr></thead><tbody id="integrationEndpoints"></tbody></table></div><div id="integrationCurl"></div>
       </div>
     </section>
 
@@ -417,6 +437,7 @@
 </div>
 
 <div id="toast"></div>
+<script src="/js/integrations.js"></script>
 <script src="/js/admin.js"></script>
 </body>
 </html>

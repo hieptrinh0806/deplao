@@ -7,7 +7,7 @@ import { TMP_DIR } from '../lib/config.js';
 import { getAdapter, AdapterError } from '../api/zalo/adapter.js';
 import { cleanupTemp } from '../lib/helpers.js';
 import * as svc from '../core/zaloService.js';
-import { setWebhook, getWebhooks } from '../core/webhooksStore.js';
+import { setWebhook, getWebhooks, publicWebhooks } from '../core/webhooksStore.js';
 
 const router = express.Router();
 
@@ -124,11 +124,13 @@ router.post('/:ownId/usersByPhones', h(async (req, res) => {
 router.post('/updateWebhookByAccount', h(async (req, res) => {
   const { ownId, url, settings, pullMode } = req.body || {};
   if (!OWNID_RE.test(String(ownId))) throw new AdapterError('UNKNOWN', 'ownId không hợp lệ');
+  res.set('Cache-Control', 'no-store');
   res.json({ success: true, webhooks: await setWebhook(ownId, { url, settings, pullMode }) });
 }));
 
 router.get('/webhooks/:ownId', h(async (req, res) => {
-  res.json({ success: true, webhooks: await getWebhooks(req.params.ownId) });
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, webhooks: publicWebhooks(await getWebhooks(req.params.ownId)) });
 }));
 
 export default router;

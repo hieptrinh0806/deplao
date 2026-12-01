@@ -73,6 +73,7 @@ function selectedAccount(page) {
 // ---------------------------------------------------------------- dieu huong
 const PAGE_LOADERS = {
   accounts: refreshAccounts,
+  integrations: loadIntegrations,
   chats: loadChats,
   users: refreshUsers,
   proxies: refreshProxies,
