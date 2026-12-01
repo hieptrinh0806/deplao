@@ -283,50 +283,103 @@ let chatMessages = [];
 let chatVersion = 0;
 let chatEventVersion = 0;
 let chatLoading = false;
+let chatProfiles = {};
+let chatTypingTs = 0;
+const chatPending = new Map();
 
 function chatKey(t) { return `${t.type}_${t.threadId}`; }
 function chatUrl(ownId, t) { return `/accounts/${encodeURIComponent(ownId)}/threads/${t.type}/${encodeURIComponent(t.threadId)}`; }
-function chatTime(ts) {
-  const d = new Date(ts);
-  return d.toLocaleDateString('vi-VN') === new Date().toLocaleDateString('vi-VN')
-    ? d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-    : d.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function chatWebUrl(value) { return typeof value === 'string' && /^https?:\/\//i.test(value) ? value : ''; }
+function chatAvatar(id, name, url) {
+  let hash = 0;
+  for (const c of String(id)) hash = (hash * 31 + c.charCodeAt(0)) | 0;
+  const src = chatWebUrl(url);
+  return `<span class="chat-avatar" style="background:hsl(${Math.abs(hash) % 360} 48% 48%)"><span>${esc(Array.from(name || String(id))[0] || '?')}</span>${src ? `<img src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : ''}</span>`;
+}
+function chatImages(box) {
+  const scroll = document.getElementById('chatScroll');
+  box.querySelectorAll('img').forEach((img) => {
+    const top = scroll.scrollTop; const near = chatNearBottom();
+    img.onerror = () => { img.hidden = true; };
+    img.onload = () => {
+      if (box.id === 'chatMessages' && near && Math.abs(scroll.scrollTop - top) < 2) chatBottom();
+    };
+  });
+}
+function chatRelative(ts) {
+  const age = Math.max(0, Date.now() - ts);
+  if (age < 60000) return 'Vài giây';
+  if (age < 3600000) return `${Math.floor(age / 60000)} phút`;
+  if (age < 86400000 && new Date(ts).toDateString() === new Date().toDateString()) return `${Math.floor(age / 3600000)} giờ`;
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+  return new Date(ts).toDateString() === yesterday.toDateString() ? 'Hôm qua' : new Date(ts).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 }
 function renderChatThreads() {
   const box = document.getElementById('chatThreads');
   if (!box) return;
   const q = document.getElementById('chatSearch').value.trim().toLowerCase();
   box.innerHTML = [...chatThreads].sort((a, b) => b.lastTs - a.lastTs)
-    .filter((t) => `${t.name} ${t.threadId}`.toLowerCase().includes(q))
-    .map((t) => `<button type="button" class="chat-thread ${chatCurrent && chatKey(t) === chatKey(chatCurrent) ? 'selected' : ''}" data-thread="${esc(chatKey(t))}">
-      <span class="chat-thread-top"><b>${esc(t.name || t.threadId)}</b><small>${esc(chatTime(t.lastTs))}</small></span>
-      <span class="badge mute">${t.type === 'group' ? 'Nhóm' : 'Cá nhân'}</span>
-      ${t.unread ? `<span class="badge ok">${esc(t.unread)}</span>` : ''}
-      <span class="chat-preview">${esc(t.lastText)}</span></button>`).join('') || '<p class="empty">Chưa có hội thoại phù hợp.</p>';
+    .filter((t) => `${t.name} ${t.threadId}`.toLowerCase().includes(q)).map((t) => {
+      const sender = t.lastFromName || chatProfiles[t.lastFromId]?.name || t.lastFromId;
+      const prefix = t.lastIsSelf ? 'Bạn: ' : t.type === 'group' && sender ? `${sender}: ` : '';
+      return `<button type="button" class="chat-thread ${t.unread ? 'unread' : ''} ${chatCurrent && chatKey(t) === chatKey(chatCurrent) ? 'selected' : ''}" data-thread="${esc(chatKey(t))}">
+        ${chatAvatar(t.threadId, t.name, t.avatar)}<span class="chat-thread-info"><span class="chat-thread-top"><b>${t.type === 'group' ? '<span class="chat-group">Nhóm</span> ' : ''}${esc(t.name || t.threadId)}</b><small>${esc(chatRelative(t.lastTs))}</small></span>
+        <span class="chat-preview">${esc(prefix + (t.lastText || ''))}</span></span>${t.unread ? `<span class="chat-unread">${t.unread > 5 ? '5+' : esc(t.unread)}</span>` : ''}</button>`;
+    }).join('') || '<p class="empty">Chưa có hội thoại phù hợp.</p>';
+  chatImages(box);
   box.querySelectorAll('[data-thread]').forEach((b) => {
     b.onclick = () => openChat(chatThreads.find((t) => chatKey(t) === b.dataset.thread)).catch((err) => toast(err.message, 'error'));
   });
 }
+function chatLinkify(text) {
+  return String(text || '').split(/(https?:\/\/[^\s<>"']+)/gi).map((part) => chatWebUrl(part) ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join('');
+}
+function chatStamp(ts) {
+  const d = new Date(ts); const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+  const day = d.toDateString() === new Date().toDateString() ? 'Hôm nay' : d.toDateString() === yesterday.toDateString() ? 'Hôm qua' : d.toLocaleDateString('vi-VN');
+  return `${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ${day}`;
+}
+function chatNearBottom() {
+  const box = document.getElementById('chatScroll');
+  return box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+}
+function chatBottom() {
+  const box = document.getElementById('chatScroll'); box.scrollTop = box.scrollHeight;
+  document.getElementById('chatNew').hidden = true;
+}
 function renderChatMessages() {
-  const group = chatCurrent?.type === 'group';
-  document.getElementById('chatMessages').innerHTML = chatMessages.map((m) => {
-    // Chi cho phep lien ket web, khong nhung anh tu nguon ngoai.
-    const href = m.attach?.href || '';
-    const link = /^https?:\/\//i.test(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(m.attach.title || 'Mở đính kèm')}</a>` : '';
-    return `<div class="chat-message ${m.isSelf ? 'self' : ''}"><div class="chat-bubble">
-      ${group && !m.isSelf ? `<b class="chat-from">${esc(m.fromName || m.fromId)}</b>` : ''}
-      <div class="chat-text">${esc(m.text)}</div>${link}<small>${esc(chatTime(m.ts))}</small>
-      </div></div>`;
+  const box = document.getElementById('chatMessages');
+  const sameCluster = (a, b) => a && b && a.fromId === b.fromId && a.isSelf === b.isSelf && b.ts - a.ts <= 300000 && new Date(a.ts).toDateString() === new Date(b.ts).toDateString();
+  const lastSelf = chatMessages.findLast((m) => m.isSelf);
+  box.innerHTML = chatMessages.map((m, i) => {
+    const first = !sameCluster(chatMessages[i - 1], m); const last = !sameCluster(m, chatMessages[i + 1]);
+    const profile = chatProfiles[m.fromId] || {};
+    const name = profile.name || m.fromName || (chatCurrent?.type === 'user' ? chatCurrent.name : '') || m.fromId;
+    const stamp = i === 0 || m.ts - chatMessages[i - 1].ts > 900000 || new Date(m.ts).toDateString() !== new Date(chatMessages[i - 1].ts).toDateString();
+    const href = chatWebUrl(m.attach?.href); const thumb = chatWebUrl(m.attach?.thumb);
+    const image = m.msgType === 'chat.photo' || /\.(png|jpe?g|gif|webp)(?:[?#]|$)/i.test(href);
+    let attachment = '';
+    if (image && (href || thumb)) attachment = `<a href="${esc(href || thumb)}" target="_blank" rel="noopener noreferrer"><img class="chat-photo" src="${esc(thumb || href)}" alt="Ảnh đính kèm" referrerpolicy="no-referrer"></a>`;
+    else if (m.msgType === 'chat.sticker') attachment = thumb || href ? `<img class="chat-photo" src="${esc(thumb || href)}" alt="[Sticker]" referrerpolicy="no-referrer">` : '[Sticker]';
+    else if (href) attachment = `<a class="chat-attachment" href="${esc(href)}" target="_blank" rel="noopener noreferrer">↗ ${esc(m.attach.title || 'Mở đính kèm')}</a>`;
+    const status = m.status === 'sending' ? 'Đang gửi…' : m.status === 'error' ? 'Gửi lỗi — ' : 'Đã gửi';
+    return `${stamp ? `<div class="chat-stamp"><span>${esc(chatStamp(m.ts))}</span></div>` : ''}<div class="chat-message ${m.isSelf ? 'self' : ''}">
+      ${!m.isSelf ? first ? chatAvatar(m.fromId, name, profile.avatar || (chatCurrent?.type === 'user' ? chatCurrent.avatar : '')) : '<span class="chat-avatar-space"></span>' : ''}
+      <div class="chat-message-body"><div class="chat-bubble">${first && chatCurrent?.type === 'group' && !m.isSelf ? `<b class="chat-from">${esc(name)}</b>` : ''}<div class="chat-text">${chatLinkify(m.text)}</div>${attachment}${last ? `<small>${esc(new Date(m.ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }))}</small>` : ''}</div>
+      ${m.isSelf && (m === lastSelf || m.status) ? `<div class="chat-status ${m.status === 'error' ? 'error' : ''}">${status}${m.status === 'error' ? `<button type="button" data-retry="${esc(m.msgId)}">Thử lại</button>` : ''}</div>` : ''}</div></div>`;
   }).join('') || '<p class="empty">Chưa có tin nhắn.</p>';
+  chatImages(box);
+  box.querySelectorAll('[data-retry]').forEach((b) => { b.onclick = () => sendChat(chatMessages.find((m) => m.msgId === b.dataset.retry)); });
 }
 async function loadChats() {
   const version = ++chatVersion;
   chatOwnId = document.getElementById('accSelect-chats')?.value || '';
   const ownId = chatOwnId;
-  chatCurrent = null; chatThreads = []; chatMessages = []; chatLoading = false;
+  chatCurrent = null; chatThreads = []; chatMessages = []; chatProfiles = {}; chatLoading = false;
   document.getElementById('chatsLayout')?.classList.remove('thread-open');
   document.getElementById('chatReply').hidden = true;
   document.getElementById('chatOlder').hidden = true;
+  document.getElementById('chatNew').hidden = true;
   document.getElementById('chatHeader').textContent = 'Chọn một hội thoại để xem tin nhắn.';
   renderChatThreads(); renderChatMessages();
   if (!ownId) return;
@@ -350,16 +403,23 @@ async function readChat(ownId, t) {
 async function openChat(t) {
   if (!t) return;
   const version = ++chatVersion; const ownId = chatOwnId;
-  chatCurrent = t; chatMessages = []; chatLoading = false;
+  chatCurrent = t; chatMessages = [...(chatPending.get(`${ownId}_${chatKey(t)}`) || [])]; chatProfiles = {}; chatLoading = false;
+  document.getElementById('chatNew').hidden = true;
+  document.getElementById('chatText').placeholder = `Nhập tin nhắn tới ${t.name || t.threadId}`;
+  document.getElementById('chatText').style.height = '';
   document.getElementById('chatText').value = '';
   document.getElementById('chatReply').hidden = false;
   document.getElementById('chatOlder').hidden = true;
   document.getElementById('chatsLayout').classList.add('thread-open');
-  document.getElementById('chatHeader').textContent = `${t.name || t.threadId} — ${t.threadId} · ${t.type === 'group' ? 'Nhóm' : 'Cá nhân'}`;
+  document.getElementById('chatHeader').innerHTML = `${chatAvatar(t.threadId, t.name, t.avatar)}<span>${esc(t.name || t.threadId)}<small>${t.type === 'group' ? 'Nhóm · ' : ''}${esc(t.threadId)}</small></span>`;
+  chatImages(document.getElementById('chatHeader'));
   renderChatThreads(); renderChatMessages();
+  if (t.type === 'group') await post(`${chatUrl(ownId, t)}/sync`).catch(() => {});
+  if (version !== chatVersion) return;
   const r = await j(`${chatUrl(ownId, t)}/messages?limit=50`);
   if (version !== chatVersion) return;
   if (!r.success) throw new Error(r.error || 'Không tải được tin nhắn');
+  Object.assign(chatProfiles, r.profiles || {});
   const live = chatMessages;
   chatMessages = r.data || [];
   mergeChatMessages(live);
@@ -376,7 +436,7 @@ async function openChat(t) {
 function mergeChatMessages(items) {
   for (const m of items) {
     const existing = chatMessages.find((x) => x.msgId === m.msgId || (x.isSelf && m.isSelf && x.text === m.text && Math.abs(x.ts - m.ts) <= 10000 && (x.msgId.startsWith('local_') || m.msgId.startsWith('local_'))));
-    if (existing) { if (existing.msgId.startsWith('local_')) Object.assign(existing, m); }
+    if (existing) { if (existing.msgId.startsWith('local_')) Object.assign(existing, m, { status: undefined }); }
     else chatMessages.push(m);
   }
   chatMessages.sort((a, b) => a.ts - b.ts);
@@ -388,13 +448,15 @@ function handleChatMessage(d) {
   chatEventVersion++;
   const index = chatThreads.findIndex((t) => chatKey(t) === chatKey(thread));
   const current = chatCurrent && chatKey(chatCurrent) === chatKey(thread);
-  const next = { ...thread, name: thread.name || (index >= 0 ? chatThreads[index].name : ''), unread: current ? 0 : thread.unread };
+  const next = { ...thread, avatar: thread.avatar || (index >= 0 ? chatThreads[index].avatar : ''), name: thread.name || (index >= 0 ? chatThreads[index].name : ''), unread: current ? 0 : thread.unread };
   if (index >= 0) chatThreads.splice(index, 1);
   chatThreads.unshift(next);
   if (current) {
     chatCurrent = next;
+    const near = chatNearBottom();
+    const scroll = document.getElementById('chatScroll'); const top = scroll.scrollTop;
     mergeChatMessages([message]); renderChatMessages();
-    const scroll = document.getElementById('chatScroll'); scroll.scrollTop = scroll.scrollHeight;
+    if (near) chatBottom(); else { scroll.scrollTop = top; document.getElementById('chatNew').hidden = false; }
     readChat(chatOwnId, next).catch((err) => toast(err.message, 'error'));
   }
   renderChatThreads();
@@ -420,39 +482,65 @@ if (chatOlder) chatOlder.onclick = async () => {
     const r = await j(`${chatUrl(ownId, t)}/messages?before=${chatMessages[0].ts}&limit=50`);
     if (version !== chatVersion) return;
     if (!r.success) throw new Error(r.error || 'Không tải được tin cũ');
+    Object.assign(chatProfiles, r.profiles || {});
     mergeChatMessages(r.data || []); renderChatMessages();
     chatOlder.hidden = (r.data || []).length < 50;
     scroll.scrollTop += scroll.scrollHeight - height;
   } catch (err) { toast(err.message, 'error'); }
-  finally { chatLoading = false; chatOlder.disabled = false; }
+  finally { if (version === chatVersion) { chatLoading = false; chatOlder.disabled = false; } }
 };
+async function sendChat(m) {
+  if (!m || !chatCurrent || m.status === 'sending') return;
+  const ownId = chatOwnId; const t = chatCurrent; const version = chatVersion;
+  m.status = 'sending'; renderChatMessages(); chatBottom();
+  try {
+    const r = await post(`/accounts/${ownId}/send`, { threadId: t.threadId, type: t.type, message: m.text });
+    if (!r.success) throw new Error(r.error || 'Gửi tin nhắn thất bại');
+    m.status = undefined;
+    if (r.data?.msgId) m.msgId = String(r.data.msgId);
+    const pendingKey = `${ownId}_${chatKey(t)}`;
+    chatPending.set(pendingKey, (chatPending.get(pendingKey) || []).filter((item) => item !== m));
+    const history = await j(`${chatUrl(ownId, t)}/messages?limit=50`);
+    if (version !== chatVersion) return;
+    if (history.success) { Object.assign(chatProfiles, history.profiles || {}); mergeChatMessages(history.data || []); }
+    chatMessages = chatMessages.filter((item, i, all) => all.findIndex((other) => other.msgId === item.msgId) === i);
+    const thread = chatThreads.find((item) => chatKey(item) === chatKey(t));
+    if (thread && m.ts >= thread.lastTs) { thread.lastTs = m.ts; thread.lastText = m.text; thread.lastIsSelf = true; }
+    renderChatThreads(); renderChatMessages(); chatBottom();
+  } catch (err) {
+    // Listener co the da xac nhan tin trong luc request gui bi loi.
+    if (m.msgId.startsWith('local_') && m.status === 'sending') m.status = 'error';
+    if (version === chatVersion) renderChatMessages();
+    toast(err.message, 'error');
+  }
+}
 const chatReply = document.getElementById('chatReply');
 if (chatReply) {
+  const input = document.getElementById('chatText');
   chatReply.onsubmit = (e) => {
     e.preventDefault();
-    if (!chatCurrent || chatReply.querySelector('button').disabled) return;
-    const ownId = chatOwnId; const t = chatCurrent; const version = chatVersion;
-    const input = document.getElementById('chatText'); const text = input.value;
-    if (!text.trim()) return;
-    withBusy(chatReply, async () => {
-      const r = await post(`/accounts/${ownId}/send`, { threadId: t.threadId, type: t.type, message: text });
-      if (!r.success) throw new Error(r.error || 'Gửi tin nhắn thất bại');
-      if (version !== chatVersion) return;
-      if (input.value === text) input.value = '';
-      // Doc lai de lay ID local/ID that da duoc store chuan hoa.
-      const history = await j(`${chatUrl(ownId, t)}/messages?limit=50`);
-      if (version !== chatVersion) return;
-      if (!history.success) throw new Error(history.error || 'Không tải được tin vừa gửi');
-      mergeChatMessages(history.data || []); renderChatMessages();
-      const scroll = document.getElementById('chatScroll'); scroll.scrollTop = scroll.scrollHeight;
-      const threads = await j(`/accounts/${ownId}/threads`);
-      if (version === chatVersion && threads.success) { chatThreads = threads.data || []; renderChatThreads(); }
-    });
+    if (!chatCurrent || !input.value.trim()) return;
+    const m = { msgId: `local_ui_${Date.now()}_${Math.random().toString(36).slice(2)}`, ts: Date.now(), fromId: chatOwnId, isSelf: true, text: input.value };
+    const pendingKey = `${chatOwnId}_${chatKey(chatCurrent)}`;
+    chatPending.set(pendingKey, [...(chatPending.get(pendingKey) || []), m]);
+    chatMessages.push(m); input.value = ''; input.style.height = '';
+    sendChat(m);
   };
-  document.getElementById('chatText').onkeydown = (e) => {
+  input.onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); chatReply.requestSubmit(); }
   };
+  input.oninput = () => {
+    input.style.height = 'auto'; input.style.height = `${Math.min(130, input.scrollHeight)}px`;
+    if (chatCurrent && input.value.trim() && Date.now() - chatTypingTs >= 5000) {
+      chatTypingTs = Date.now(); post(`${chatUrl(chatOwnId, chatCurrent)}/typing`).catch(() => {});
+    }
+  };
 }
+document.getElementById('chatNew').onclick = chatBottom;
+document.getElementById('chatScroll').onscroll = () => {
+  if (chatNearBottom()) document.getElementById('chatNew').hidden = true;
+  if (document.getElementById('chatScroll').scrollTop < 35 && !chatOlder.hidden) chatOlder.click();
+};
 
 // ---------------------------------------------------------------- gui tin nhan
 const sendKind = document.getElementById('sendKind');

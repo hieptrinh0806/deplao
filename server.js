@@ -28,7 +28,7 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      imgSrc: ["'self'", 'data:'],            // QR la data: URL
+      imgSrc: ["'self'", 'data:', 'https://*.zadn.vn', 'https://*.zdn.vn', 'https://*.zalo.me'],            // QR la data: URL
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       connectSrc: ["'self'", 'ws:', 'wss:'],  // WebSocket

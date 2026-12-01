@@ -50,16 +50,35 @@ async function resolveMembers(ownId, rawMembers, kind) {
 
 // ---------- Tin nhan ----------
 // Lich su chi doc trong cac tai khoan da qua kiem tra so huu.
+const historySynced = new Map();
+const staleProfile = (p) => !p?.name || !p?.avatar || Date.now() - (p.ts || 0) > 86400000;
+async function fillProfiles(ownId, uids, limit) {
+  const ids = [...new Set(uids)].filter((id) => /^\d{1,32}$/.test(id));
+  const profiles = await messages.getProfiles(ownId, ids);
+  await Promise.all(ids.filter((id) => staleProfile(profiles[id])).slice(0, limit).map(async (id) => {
+    try {
+      const info = await withTimeout(getAdapter().getUserInfo(ownId, id), 5000, 'getUserInfo');
+      // zca-js gui id dang "<uid>_0" -> key tra ve co the co hau to.
+      const p = info?.changed_profiles?.[id] || info?.changed_profiles?.[`${id}_0`];
+      if (p) await messages.setProfiles(ownId, { [id]: { name: p.displayName || p.zaloName, avatar: p.avatar } });
+    } catch { /* Tra cuu loi khong chan lich su. */ }
+  }));
+  return messages.getProfiles(ownId, ids);
+}
 router.get('/accounts/:ownId/threads', requireModule('message'), h(async (req, res) => {
   const ownId = req.params.ownId;
   const threads = await messages.listThreads(ownId);
-  await Promise.all(threads.filter((t) => t.type === 'group' && !t.name).slice(0, 10).map(async (t) => {
+  await Promise.all(threads.filter((t) => !t.name || !t.avatar || Date.now() - (t.infoTs || 0) > 86400000).slice(0, 15).map(async (t) => {
     try {
-      const info = await withTimeout(getAdapter().getGroupInfo(ownId, t.threadId), 5000, 'getGroupInfo');
-      const group = info?.gridInfoMap?.[t.threadId] || info;
-      const name = group?.name || group?.groupName;
-      if (name) await messages.setThreadName(ownId, t.type, t.threadId, name);
-    } catch { /* Ten nhom co the bo sung o lan sau. */ }
+      if (t.type === 'user') {
+        const profiles = await fillProfiles(ownId, [t.threadId], 1);
+        if (profiles[t.threadId]) await messages.setThreadInfo(ownId, t.type, t.threadId, profiles[t.threadId]);
+      } else {
+        const info = await withTimeout(getAdapter().getGroupInfo(ownId, t.threadId), 5000, 'getGroupInfo');
+        const p = info?.gridInfoMap?.[t.threadId];
+        if (p) await messages.setThreadInfo(ownId, t.type, t.threadId, { name: p.name, avatar: p.fullAvt || p.avt });
+      }
+    } catch { /* Thu lai o lan tai sau. */ }
   }));
   res.json({ success: true, data: await messages.listThreads(ownId) });
 }));
@@ -76,11 +95,43 @@ function validThread(req, res, next) {
 }
 router.get('/accounts/:ownId/threads/:type/:threadId/messages', requireModule('message'), validThread, h(async (req, res) => {
   const { ownId, type, threadId } = req.params;
-  res.json({ success: true, data: await messages.getMessages(ownId, type, threadId, req.query) });
+  const data = await messages.getMessages(ownId, type, threadId, req.query);
+  const profiles = type === 'group' ? await fillProfiles(ownId, data.map((m) => m.fromId), 10) : {};
+  res.json({ success: true, data, profiles });
 }));
 router.post('/accounts/:ownId/threads/:type/:threadId/read', requireModule('message'), validThread, h(async (req, res) => {
   const { ownId, type, threadId } = req.params;
+  // sendSeenEvent can cliMsgId/idTo/st/at/cmd; store cu khong giu du cac truong nay.
   await messages.markRead(ownId, type, threadId);
+  res.json({ success: true });
+}));
+
+// Dong bo chi luu lich su, khong phat su kien moi hay tang unread.
+router.post('/accounts/:ownId/threads/:type/:threadId/sync', requireModule('message'), validThread, h(async (req, res) => {
+  const { ownId, type, threadId } = req.params;
+  if (type !== 'group') return res.status(400).json({ success: false });
+  const k = `${ownId}_${threadId}`;
+  const count = (await messages.getMessages(ownId, type, threadId, { limit: 20 })).length;
+  if (!historySynced.has(k) || count < 20) {
+    if (!historySynced.get(k)?.pending) {
+      const pending = (async () => {
+        const r = await withTimeout(getAdapter().getGroupChatHistory(ownId, threadId, 50), 5000, 'getGroupChatHistory');
+        for (const raw of r.groupMsgs || []) {
+          const data = raw.data || raw;
+          await messages.recordIncoming(ownId, { type: 1, threadId, isSelf: raw.isSelf ?? String(data.uidFrom) === ownId, data }, { history: true });
+        }
+      })();
+      historySynced.set(k, { pending });
+      try { await pending; historySynced.set(k, {}); }
+      catch { historySynced.delete(k); }
+      if (historySynced.size > 2000) historySynced.delete(historySynced.keys().next().value);
+    } else await historySynced.get(k).pending.catch(() => {});
+  }
+  res.json({ success: true });
+}));
+router.post('/accounts/:ownId/threads/:type/:threadId/typing', requireModule('message'), validThread, h(async (req, res) => {
+  const { ownId, type, threadId } = req.params;
+  try { await withTimeout(getAdapter().sendTypingEvent(ownId, threadId, type), 5000, 'sendTypingEvent'); } catch { /* Khong chan composer. */ }
   res.json({ success: true });
 }));
 

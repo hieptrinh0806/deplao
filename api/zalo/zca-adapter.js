@@ -316,6 +316,16 @@ export function createZcaAdapter() {
         };
       } catch (err) { throw toAdapterError(err); }
     },
+    async getGroupChatHistory(ownId, groupId, count = 50) {
+      const e = await getEntry(ownId);
+      try { return await e.api.getGroupChatHistory(groupId, count); }
+      catch (err) { throw toAdapterError(err); }
+    },
+    async sendTypingEvent(ownId, threadId, type) {
+      const e = await getEntry(ownId);
+      try { return await e.api.sendTypingEvent(threadId, mapThread(type)); }
+      catch (err) { throw toAdapterError(err); }
+    },
     async getUserInfo(ownId, userId) {
       const e = await getEntry(ownId);
       try { return await e.api.getUserInfo(userId); }

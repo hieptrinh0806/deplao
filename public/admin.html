@@ -73,11 +73,11 @@
 
     <!-- ---------- Hoi thoai ---------- -->
     <section class="page" id="page-chats">
-      <div class="page-head"><h1>Hội thoại</h1><p>Lịch sử tin nhắn của các tài khoản Zalo. Chỉ lưu tin nhắn kể từ khi tính năng được bật.</p></div>
+      <div class="page-head"><h1>Hội thoại</h1></div>
       <div class="card chats-layout" id="chatsLayout">
         <div class="chats-sidebar">
           <div class="field"><label for="accSelect-chats">Tài khoản Zalo</label><select id="accSelect-chats" data-acc-select></select></div>
-          <input id="chatSearch" placeholder="Tìm tên hoặc ID hội thoại" aria-label="Tìm hội thoại" />
+          <div class="chat-search"><span aria-hidden="true">⌕</span><input id="chatSearch" placeholder="Tìm tên hoặc ID hội thoại" aria-label="Tìm hội thoại" /></div>
           <div id="chatThreads" class="chat-threads"></div>
         </div>
         <div class="chat-detail">
@@ -87,8 +87,9 @@
             <button type="button" class="secondary small" id="chatOlder" hidden>Tải tin cũ hơn</button>
             <div id="chatMessages"></div>
           </div>
+          <button type="button" id="chatNew" class="chat-new" hidden>↓ Tin nhắn mới</button>
           <form id="chatReply" class="chat-reply" hidden>
-            <textarea id="chatText" rows="2" aria-label="Nội dung trả lời" placeholder="Nhập tin nhắn…" required></textarea>
+            <textarea id="chatText" rows="1" aria-label="Nội dung trả lời" placeholder="Nhập tin nhắn…" required></textarea>
             <button type="submit">Gửi</button>
           </form>
         </div>

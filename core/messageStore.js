@@ -47,11 +47,11 @@ function changed(ownId, e) {
 }
 
 // Ghep tin local voi phan hoi listener, tranh luu hai lan khi gui thanh cong.
-async function record(ownId, type, threadId, message, name = '', outgoing = false) {
+async function record(ownId, type, threadId, message, name = '', outgoing = false, history = false) {
   const k = key(type, threadId);
   const e = await load(ownId);
   let t = e.data.threads[k];
-  if (!t) t = e.data.threads[k] = { threadId: String(threadId), type, name: '', lastTs: 0, lastText: '', unread: 0, messages: [] };
+  if (!t) t = e.data.threads[k] = { threadId: String(threadId), type, name: '', avatar: '', lastTs: 0, lastText: '', unread: 0, messages: [] };
   if (t.messages.some((m) => m.msgId === message.msgId)) return null;
   const match = message.isSelf && t.messages.find((m) => m.isSelf && m.text === message.text && Math.abs(m.ts - message.ts) <= 10000 &&
     ((m.msgId.startsWith('local_') && !message.msgId.startsWith('local_')) || (outgoing && message.msgId.startsWith('local_') && !m.msgId.startsWith('local_'))));
@@ -67,15 +67,15 @@ async function record(ownId, type, threadId, message, name = '', outgoing = fals
   t.messages.sort((a, b) => a.ts - b.ts);
   t.messages = t.messages.slice(-300);
   const last = t.messages[t.messages.length - 1];
-  t.lastTs = last.ts; t.lastText = last.text;
-  if (!message.isSelf) t.unread++;
+  t.lastTs = last.ts; t.lastText = last.text; t.lastIsSelf = last.isSelf; t.lastFromName = last.fromName; t.lastFromId = last.fromId;
+  if (!message.isSelf && !history) t.unread++;
   const threads = Object.entries(e.data.threads).sort((a, b) => b[1].lastTs - a[1].lastTs);
   for (const [old] of threads.slice(500)) delete e.data.threads[old];
   changed(ownId, e);
   return { thread: summary(t), message: { ...message } };
 }
 
-export async function recordIncoming(ownId, rawMsg) {
+export async function recordIncoming(ownId, rawMsg, { history = false } = {}) {
   const d = rawMsg?.data;
   if (!d || ![0, 1].includes(rawMsg.type) || !ID_RE.test(String(rawMsg.threadId)) || !d.msgId) return null;
   const ts = Number(d.ts);
@@ -83,10 +83,11 @@ export async function recordIncoming(ownId, rawMsg) {
   const content = d.content;
   const str = (v) => typeof v === 'string' ? v : '';
   const message = { msgId: String(d.msgId), ts, fromId: String(d.uidFrom || ''), fromName: str(d.dName), isSelf: rawMsg.isSelf === true,
+    msgType: str(d.msgType),
     text: typeof content === 'string' ? content : str(content?.title) || str(content?.description) || '[Đính kèm]' };
   if (content && typeof content === 'object') message.attach = { title: str(content.title), href: str(content.href), thumb: str(content.thumb) };
   return record(ownId, rawMsg.type === 1 ? 'group' : 'user', rawMsg.threadId, message,
-    rawMsg.type === 0 && !message.isSelf ? message.fromName : '');
+    rawMsg.type === 0 && !message.isSelf ? message.fromName : '', false, history);
 }
 export async function recordOutgoing(ownId, { threadId, type, text, msgId }) {
   const ts = Date.now();
@@ -108,6 +109,30 @@ export async function markRead(ownId, type, threadId) {
 export async function setThreadName(ownId, type, threadId, name) {
   const k = key(type, threadId); const e = await load(ownId);
   if (name && e.data.threads[k]) { e.data.threads[k].name = String(name); changed(ownId, e); }
+}
+// Profile duoc gioi han de tranh file tai khoan tang vo han.
+export async function setThreadInfo(ownId, type, threadId, { name, avatar }) {
+  const k = key(type, threadId); const e = await load(ownId);
+  const t = e.data.threads[k];
+  if (t) {
+    if (name) t.name = String(name);
+    if (avatar) t.avatar = String(avatar);
+    t.infoTs = Date.now(); changed(ownId, e);
+  }
+}
+export async function getProfiles(ownId, uids) {
+  const e = await load(ownId);
+  return Object.fromEntries([...new Set(uids.map(String))].filter((id) => e.data.profiles?.[id]).map((id) => [id, { ...e.data.profiles[id] }]));
+}
+export async function setProfiles(ownId, map) {
+  const e = await load(ownId);
+  e.data.profiles ||= {};
+  for (const [id, p] of Object.entries(map)) {
+    if (!ID_RE.test(id)) continue;
+    e.data.profiles[id] = { name: String(p.name || ''), avatar: String(p.avatar || ''), ts: Date.now() };
+  }
+  e.data.profiles = Object.fromEntries(Object.entries(e.data.profiles).sort((a, b) => b[1].ts - a[1].ts).slice(0, 2000));
+  changed(ownId, e);
 }
 export async function deleteAccount(ownId) {
   const p = file(ownId); const e = cache.get(p);
